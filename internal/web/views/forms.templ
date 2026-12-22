@@ -101,8 +101,8 @@ templ PlayerForm(title string, p store.Player, errs Errors, followers []store.Fo
 			</div>
 		}
 		<form class="card" method="post" action={ templ.SafeURL(playerAction(p)) }>
-			@field("name", "Name", "", errs["name"], templ.Attributes{
-				"value": p.Name, "required": true, "maxlength": "40", "autocomplete": "off", "autocapitalize": "words",
+			@field("name", "Name", "Letters, numbers, hyphens, and underscores. Spaces become hyphens.", errs["name"], templ.Attributes{
+				"value": p.Name, "required": true, "maxlength": fmt.Sprint(NameMax), "autocomplete": "off", "autocapitalize": "words", "spellcheck": "false",
 			})
 			@field("number", "Jersey number (optional)", "", errs["number"], templ.Attributes{
 				"value": p.Number, "inputmode": "numeric", "maxlength": "2", "pattern": "[0-9]{1,2}", "autocomplete": "off",

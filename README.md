@@ -29,7 +29,8 @@ export TEST_DATABASE_URL='postgres://postgres:postgres@localhost:54330/postgres?
 Rules worth knowing:
 
 - **Times** are stored in UTC and shown in the user's time zone. A "day" on the dashboard is a day in that zone.
-- **Usernames** follow GitHub's rules: up to 30 letters, numbers, and single hyphens. They are unique whatever their case. There is no email address, so a forgotten password cannot be reset from the site.
+- **Usernames and player names** follow one rule: up to 30 letters and numbers, with single hyphens or underscores between them. Case does not make a name different. Usernames are unique, and player names are unique per user, so `username/player` identifies a player. That is how other people see and search for them.
+- **No email address** is collected, so a forgotten password cannot be reset from the site.
 - **Passwords** are hashed with bcrypt, which salts each one.
 - **Nothing is public.** People with an account can search for a player (at least two letters, no browsing) and see only the player's name and their owner's username, which together are unique. Everything else, including the photo and number, takes the owner's approval, for each person and each player, and the owner can remove a follower at any time. Teams and the exact times of workouts are only ever shown to the owner. A follow without `approved_at` is an unanswered request.
 - **Contact messages** are saved, not emailed. Staff read them at `/messages`, linked from their account page. To make someone staff: `UPDATE users SET staff = true WHERE lower(username) = 'their-name';`

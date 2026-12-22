@@ -28,7 +28,7 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request, u *store.
 		TimeZone: r.PostFormValue("time_zone"),
 		Errors:   views.Errors{},
 	}
-	checkUsername(f.Errors, f.Username)
+	checkName(f.Errors, "username", f.Username)
 	checkTimeZone(f.Errors, f.TimeZone)
 	if len(f.Errors) == 0 {
 		err := s.db.UpdateProfile(r.Context(), u.ID, f.Username, f.TimeZone)

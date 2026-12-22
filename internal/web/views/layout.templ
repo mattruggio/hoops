@@ -194,9 +194,9 @@ templ fieldNote(name, hint, problem string) {
 }
 
 templ usernameField(value, problem string) {
-	@field("username", "Username", "Letters, numbers, and single hyphens. People can find your players by it.", problem, templ.Attributes{
-		"value": value, "required": true, "maxlength": fmt.Sprint(UsernameMax), "pattern": UsernamePattern,
-		"title":        "Letters and numbers, with single hyphens between them",
+	@field("username", "Username", "Letters, numbers, hyphens, and underscores. People can find your players by it.", problem, templ.Attributes{
+		"value": value, "required": true, "maxlength": fmt.Sprint(NameMax), "pattern": NamePattern,
+		"title":        "Letters and numbers, with single hyphens or underscores between them",
 		"autocomplete": "username", "autocapitalize": "none", "autocorrect": "off", "spellcheck": "false",
 	})
 }

@@ -163,9 +163,10 @@ func TestUsernames(t *testing.T) {
 		return a.browser().post("/signup", 422, "username", username, "password", "correct horse", "time_zone", "UTC")
 	}
 	contains(t, try("matt-ruggio"), usernameTaken)
-	for _, bad := range []string{"", "-matt", "matt-", "ma--tt", "matt_r", "matt r", "matt@example.com", "mátt", strings.Repeat("a", 31)} {
-		contains(t, try(bad), "single hyphens")
+	for _, bad := range []string{"", "-matt", "matt-", "_matt", "ma--tt", "ma-_tt", "matt r", "matt@example.com", "mátt", strings.Repeat("a", 31)} {
+		contains(t, try(bad), "single hyphens or underscores")
 	}
+	a.signup("matt_r", "UTC")
 	a.signup("a", "UTC")
 	other := a.signup(strings.Repeat("a", 30), "UTC")
 	contains(t, other.post("/account", 422, "username", "MATT-RUGGIO", "time_zone", "UTC"), usernameTaken)
@@ -381,6 +382,20 @@ func TestPlayerNamesAreUniquePerUser(t *testing.T) {
 	a.signup("nay", "UTC").addPlayer("Jayson")
 }
 
+func TestPlayerNameRules(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	for _, bad := range []string{"", "-dee", "dee_", "d--ee", "d-_e", "dee!", "coach/dee", "José", strings.Repeat("a", 31)} {
+		b.post("/players", 422, "name", bad)
+	}
+	for typed, want := range map[string]string{" Maya  Rose ": "Maya-Rose", "j_dub-3": "j_dub-3", strings.Repeat("a", 30): strings.Repeat("a", 30)} {
+		id := b.addPlayer(typed)
+		if got := value[string](a, "SELECT name FROM players WHERE id = $1", id); got != want {
+			t.Errorf("%q became %q, want %q", typed, got, want)
+		}
+	}
+}
+
 func TestTeams(t *testing.T) {
 	a := newApp(t)
 	b := a.signup("matt", "UTC")
@@ -435,7 +450,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 // only if the viewer may see their progress; previews are marked with a ?.
 func names(page string) string {
 	var found []string
-	for _, m := range regexp.MustCompile(`(?s)<li[^>]*>(<a href="/players/\d+[^"]*">|<div class="preview">).*?<strong>\s*(\w+)`).FindAllStringSubmatch(page, -1) {
+	for _, m := range regexp.MustCompile(`(?s)<li[^>]*>(<a href="/players/\d+[^"]*">|<div class="preview">).*?<strong><span class="owner">[\w-]+/</span>(\w+)`).FindAllStringSubmatch(page, -1) {
 		if strings.HasPrefix(m[1], "<div") {
 			m[2] += "?"
 		}
@@ -553,6 +568,8 @@ func TestPlayerSearch(t *testing.T) {
 		"MAY":        "[Maya?]",
 		"coach-n":    "[Dee? Maya?]",
 		"zed":        "[Zed]",
+		"nay/de":     "[Dee?]",
+		"matt/dee":   "[]",
 		"%25%25":     "[]",
 		"%00%00":     "[]",
 		"e":          "[]", // too short, so nobody can browse everyone

@@ -402,8 +402,8 @@ func PlayerForm(title string, p store.Player, errs Errors, followers []store.Fol
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = field("name", "Name", "", errs["name"], templ.Attributes{
-			"value": p.Name, "required": true, "maxlength": "40", "autocomplete": "off", "autocapitalize": "words",
+		templ_7745c5c3_Err = field("name", "Name", "Letters, numbers, hyphens, and underscores. Spaces become hyphens.", errs["name"], templ.Attributes{
+			"value": p.Name, "required": true, "maxlength": fmt.Sprint(NameMax), "autocomplete": "off", "autocapitalize": "words", "spellcheck": "false",
 		}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err

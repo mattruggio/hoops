@@ -10,7 +10,7 @@ import (
 type PlayersData struct {
 	Query    string
 	TooShort bool
-	Results  []store.PlayerCard // for a query, grouped by owner
+	Results  []store.PlayerCard // for a query
 	Requests []store.Follower   // without one: waiting for this user's answer
 	Follows  []store.PlayerCard // without one: approved or asked for
 	UserID   int64
@@ -47,7 +47,7 @@ templ Players(d PlayersData) {
 		</section>
 	}
 	<form class="search" action="/players" role="search">
-		<input type="search" name="q" value={ d.Query } required minlength="2" maxlength="60" placeholder="Player or username" aria-label="Find a player to follow" autocomplete="off" autocapitalize="none" spellcheck="false"/>
+		<input type="search" name="q" value={ d.Query } required minlength="2" maxlength="60" placeholder="username/player" aria-label="Find a player to follow" autocomplete="off" autocapitalize="none" spellcheck="false"/>
 		<button class="button">Search</button>
 	</form>
 	if d.Query != "" {
@@ -58,21 +58,16 @@ templ Players(d PlayersData) {
 		if d.TooShort {
 			<p class="hint">Type at least two letters.</p>
 		} else if len(d.Results) == 0 {
-			<p class="hint">No players found. Try their owner's username.</p>
+			<p class="hint">No players found. You can search by username, player name, or both, like coach-kim/Dee.</p>
 		}
-		for i, p := range d.Results {
-			if i == 0 || d.Results[i-1].UserID != p.UserID {
-				<section class="card">
-					<h2>{ p.Username }</h2>
-					<ul class="entries">
-						for _, own := range d.Results[i:] {
-							if own.UserID == p.UserID {
-								@playerRow(own, d.UserID, d.Path)
-							}
-						}
-					</ul>
-				</section>
-			}
+		if len(d.Results) > 0 {
+			<section class="card">
+				<ul class="entries">
+					for _, p := range d.Results {
+						@playerRow(p, d.UserID, d.Path)
+					}
+				</ul>
+			</section>
 		}
 	} else {
 		<section class="card">
@@ -124,8 +119,7 @@ templ playerRow(p store.PlayerCard, userID int64, back string) {
 templ playerPreview(p store.PlayerCard) {
 	@playerBadge(cardPlayer(p))
 	<span class="entry-main">
-		<strong>{ p.Name }</strong>
-		<small>{ p.Username }</small>
+		<strong><span class="owner">{ p.Username }/</span>{ p.Name }</strong>
 	</span>
 }
 
@@ -220,7 +214,7 @@ templ Profile(d ProfileData) {
 		@playerBadge(cardPlayer(d.Player))
 		<div>
 			<h1>{ d.Player.Name }</h1>
-			<span class="subtle">{ d.Player.Username }</span>
+			<span class="subtle">{ d.Player.Handle() }</span>
 		</div>
 		@followButton(d.Player, "/players")
 	</div>

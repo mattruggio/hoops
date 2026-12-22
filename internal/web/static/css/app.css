@@ -1086,6 +1086,11 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
 }
 
+.owner {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .entry-main > * {
   display: block;
 }

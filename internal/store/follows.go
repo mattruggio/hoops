@@ -28,6 +28,9 @@ type PlayerCard struct {
 	Follow        FollowStatus // the viewer's, empty for their own players
 }
 
+// Handle is the player's full name, unique across everyone: username/player.
+func (p *PlayerCard) Handle() string { return p.Username + "/" + p.Name }
+
 // OwnerLocation is the owner's time zone, which decides what counts as a day
 // for badges. Otherwise a streak could look broken from another zone.
 func (p *PlayerCard) OwnerLocation() *time.Location { return location(p.OwnerTimeZone) }
@@ -54,12 +57,11 @@ func (s *Store) VisiblePlayer(ctx context.Context, viewerID, id int64) (PlayerCa
 		WHERE p.id = $2 AND `+visible, viewerID, id)
 }
 
-// SearchPlayers finds anyone's players by part of their name or their owner's
-// username.
+// SearchPlayers finds anyone's players by any part of username/player.
 func (s *Store) SearchPlayers(ctx context.Context, userID int64, query string, limit int) ([]PlayerCard, error) {
 	return many[PlayerCard](ctx, s, `
 		SELECT `+cardColumns+` FROM players p JOIN users u ON u.id = p.user_id
-		WHERE strpos(lower(p.name), lower($2)) > 0 OR strpos(lower(u.username), lower($2)) > 0
+		WHERE strpos(lower(u.username || '/' || p.name), lower($2)) > 0
 		ORDER BY lower(u.username), lower(p.name), p.id LIMIT $3`, userID, query, limit)
 }
 

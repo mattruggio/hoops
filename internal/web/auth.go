@@ -110,7 +110,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		TimeZone: r.PostFormValue("time_zone"),
 		Errors:   views.Errors{},
 	}
-	checkUsername(f.Errors, f.Username)
+	checkName(f.Errors, "username", f.Username)
 	checkTimeZone(f.Errors, f.TimeZone)
 	checkPassword(f.Errors, "password", password)
 	if len(f.Errors) > 0 {
@@ -182,12 +182,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 const usernameTaken = "That username is taken."
 
-// usernamePattern is GitHub's rule: no hyphen at either end or doubled.
-var usernamePattern = regexp.MustCompile(`^` + views.UsernamePattern + `$`)
+var namePattern = regexp.MustCompile(`^` + views.NamePattern + `$`)
 
-func checkUsername(errs views.Errors, username string) {
-	if len(username) > views.UsernameMax || !usernamePattern.MatchString(username) {
-		errs["username"] = "Use up to 30 letters and numbers, with single hyphens between them."
+// checkName applies the one rule for usernames and player names.
+func checkName(errs views.Errors, field, name string) {
+	if len(name) > views.NameMax || !namePattern.MatchString(name) {
+		errs[field] = "Use up to 30 letters and numbers, with single hyphens or underscores between them."
 	}
 }
 

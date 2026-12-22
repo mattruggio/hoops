@@ -176,17 +176,12 @@ var numberPattern = regexp.MustCompile(`^[0-9]{0,2}$`)
 
 func playerParams(r *http.Request) (store.Player, views.Errors) {
 	p := store.Player{
-		Name:   strings.Join(strings.Fields(r.PostFormValue("name")), " "),
+		Name:   strings.Join(strings.Fields(r.PostFormValue("name")), "-"),
 		Number: strings.TrimSpace(r.PostFormValue("number")),
 		Teams:  parseTeams(r.PostFormValue("teams")),
 	}
 	errs := views.Errors{}
-	switch n := utf8.RuneCountInString(p.Name); {
-	case n == 0:
-		errs["name"] = "Every player needs a name."
-	case n > 40 || !validText(p.Name):
-		errs["name"] = "Use a name of at most 40 characters."
-	}
+	checkName(errs, "name", p.Name)
 	if !numberPattern.MatchString(p.Number) {
 		errs["number"] = "Use one or two digits."
 	}

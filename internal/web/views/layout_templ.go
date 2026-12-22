@@ -1032,9 +1032,9 @@ func usernameField(value, problem string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = field("username", "Username", "Letters, numbers, and single hyphens. People can find your players by it.", problem, templ.Attributes{
-			"value": value, "required": true, "maxlength": fmt.Sprint(UsernameMax), "pattern": UsernamePattern,
-			"title":        "Letters and numbers, with single hyphens between them",
+		templ_7745c5c3_Err = field("username", "Username", "Letters, numbers, hyphens, and underscores. People can find your players by it.", problem, templ.Attributes{
+			"value": value, "required": true, "maxlength": fmt.Sprint(NameMax), "pattern": NamePattern,
+			"title":        "Letters and numbers, with single hyphens or underscores between them",
 			"autocomplete": "username", "autocapitalize": "none", "autocorrect": "off", "spellcheck": "false",
 		}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {

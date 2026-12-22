@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	UsernamePattern = `[A-Za-z0-9]+(-[A-Za-z0-9]+)*`
-	UsernameMax     = 30
+	// NamePattern and NameMax are the rule for usernames and player names.
+	NamePattern = `[A-Za-z0-9]+([-_][A-Za-z0-9]+)*`
+	NameMax     = 30
 )
 
 type Assets struct {
