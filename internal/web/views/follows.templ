@@ -271,8 +271,14 @@ templ Leaderboard(b Board) {
 	<section class="card">
 		if len(b.Leaders) == 0 {
 			<div class="empty">
-				<h2>Nobody yet</h2>
-				<p>Log some in this range to get on the board.</p>
+				if b.Range == stats.AllTime {
+					<h2>Nobody yet</h2>
+					<p>Log some to get on the board.</p>
+				} else {
+					<h2>Nobody in the last { rangeName(b.Range) }</h2>
+					<p>There may be some from before that.</p>
+					<a class="button" href={ templ.SafeURL(b.path(b.Board, stats.AllTime)) }>See all time</a>
+				}
 			</div>
 		} else {
 			<ol class="entries leaders">

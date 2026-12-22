@@ -332,7 +332,8 @@ func TestExtras(t *testing.T) {
 	}
 	page := b.get("/shots", 200)
 	contains(t, page, "&lt;b&gt;only&lt;/b&gt;")
-	contains(t, page, "0 push-ups · 2:00 wall sit")
+	contains(t, page, "<strong>0</strong> push-ups")
+	contains(t, page, "<strong>2:00</strong> wall sits")
 	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
 	if got := names(b.get("/leaderboard?board=taken", 200)); got != "[]" {
 		t.Errorf("push-ups put %s on the board for shots taken", got)
@@ -340,6 +341,10 @@ func TestExtras(t *testing.T) {
 	contains(t, b.get("/leaderboard?board=pushups", 200), `<strong class="entry-score">30</strong>`)
 	contains(t, b.get("/leaderboard?board=wallsits", 200), `<strong class="entry-score">4:35</strong>`)
 	contains(t, b.get("/", 200), "21 made · 30 push-ups · 4:35 wall sits")
+
+	a.srv.now = func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) }
+	contains(t, b.get("/leaderboard?board=pushups", 200), "/leaderboard?board=pushups&amp;range=all\">See all time")
+	contains(t, b.get("/leaderboard?board=pushups&range=all", 200), "Jayson")
 
 	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT max(id) FROM shot_logs"))
 	form := b.get(entry+"/edit", 200)
@@ -576,7 +581,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 	all := fan.get(fmt.Sprintf("/shots?player=%d", star), 200)
 	contains(t, all, "Coach-Nay/Star")
 	for _, page := range []string{page, all} {
-		for _, want := range []string{"10:17 AM", "30 push-ups · 1:30 wall sit", "Felt good"} {
+		for _, want := range []string{"10:17 AM", "<strong>30</strong> push-ups", "<strong>1:30</strong> wall sits", "Felt good"} {
 			contains(t, page, want)
 		}
 		for _, private := range []string{"Secret Squad", "/edit", "Log entry"} {

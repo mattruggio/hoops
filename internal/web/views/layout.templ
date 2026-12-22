@@ -3,7 +3,6 @@ package views
 import (
 	"fmt"
 	"github.com/mattruggio/hoops/internal/store"
-	"strings"
 )
 
 templ Layout(p Page) {
@@ -255,9 +254,6 @@ templ entry(l store.ShotLog, d entryStyle) {
 			{ day(l.TakenAt, d.Location) }
 			<small>{ clock(l.TakenAt, d.Location) }</small>
 		}
-		if more := extras(l); len(more) > 0 {
-			<small>{ strings.Join(more, " · ") }</small>
-		}
 		if l.Note != "" {
 			<small class="note">{ l.Note }</small>
 		}
@@ -268,6 +264,12 @@ templ entry(l store.ShotLog, d entryStyle) {
 		}
 		if l.Attempts != nil {
 			<span><strong>{ commas(*l.Attempts) }</strong> taken</span>
+		}
+		if l.Pushups != nil {
+			<span><strong>{ commas(*l.Pushups) }</strong> push-ups</span>
+		}
+		if l.WallSitSeconds != nil {
+			<span><strong>{ duration(*l.WallSitSeconds) }</strong> wall sits</span>
 		}
 	</span>
 }
