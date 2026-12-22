@@ -260,6 +260,12 @@ body:not(.signed-in) .nav .icon {
     left: calc(50% + 0.4rem);
   }
 
+  /* Log comes last, but sits in the middle of the tab bar, under the thumb. */
+  .signed-in .nav-search,
+  .signed-in .nav-person {
+    order: 1;
+  }
+
   .signed-in .nav-plus .icon {
     width: 1.9rem;
     height: 1.9rem;
@@ -1304,5 +1310,19 @@ progress::-moz-progress-bar {
 
   .entry-score .none {
     display: block;
+  }
+}
+
+@media (min-width: 44rem) {
+  .signed-in .nav .nav-plus {
+    margin-left: 0.5rem;
+    padding: 0 1.1rem 0 0.8rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+  }
+
+  .signed-in .nav .nav-plus:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--ink));
   }
 }

@@ -41,13 +41,13 @@ templ Layout(p Page) {
 					if p.User != nil {
 						@navLink("/", "Home", "chart", p.Nav == "home")
 						@navLink("/players", "Players", "people", p.Nav == "players")
-						@navLink(newShotPath(p.PlayerID), "Log", "plus", p.Nav == "log")
 						@navLink("/find", "Find", "search", p.Nav == "find") {
 							if p.User.Requests > 0 {
 								<b class="unread">{ fmt.Sprint(p.User.Requests) }<span class="sr-only">{ " follow " + requestWord(p.User.Requests) }</span></b>
 							}
 						}
 						@navLink("/account", "Account", "person", p.Nav == "account")
+						@navLink(newShotPath(p.PlayerID), "Log", "plus", p.Nav == "log")
 					} else {
 						@navLink("/login", "Log in", "person", p.Nav == "login")
 						@navLink("/signup", "Sign up", "plus", p.Nav == "signup")
