@@ -164,14 +164,46 @@ templ ShotEntry(f ShotForm) {
 				</select>
 				@fieldNote("player_id", "", f.Errors["player_id"])
 			</div>
-			<p class="hint">Track shots taken, shots made, or both. Leave blank what you didn't count.</p>
+			<p class="hint">Fill in whatever you tracked and leave the rest blank.</p>
 			@countField("attempts", "Shots taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
 			@countField("makes", "Shots made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
+			<div class="pair">
+				@field("pushups", "Push-ups", "", f.Errors["pushups"], smallCount(f.Pushups, "10000", "0"))
+				<fieldset class="field">
+					<legend>Dribble chairs</legend>
+					<div class="duration">
+						<label>
+							<input name="dribble_min" { smallCount(f.DribbleMin, "10000", "0")... }/>
+							min
+						</label>
+						<label>
+							<input name="dribble_sec" { smallCount(f.DribbleSec, "10000", "00")... }/>
+							sec
+						</label>
+					</div>
+					@fieldNote("dribble", "", f.Errors["dribble"])
+				</fieldset>
+			</div>
 			<div class="pair">
 				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})
 				@field("time", "Time", "", "", templ.Attributes{"type": "time", "value": f.Time, "required": true})
 			</div>
 			<p class="hint">Times are in { zoneName(f.TimeZone) }. <a href="/account">Change</a></p>
+			<div class="field">
+				<label for="note">Note</label>
+				<textarea
+					id="note"
+					name="note"
+					rows="2"
+					maxlength={ fmt.Sprint(NoteMax) }
+					placeholder="How did it go?"
+					if f.Errors["note"] != "" {
+						aria-invalid="true"
+						aria-describedby="note-note"
+					}
+				>{ f.Note }</textarea>
+				@fieldNote("note", "", f.Errors["note"])
+			</div>
 			<button class="button">Save</button>
 		</form>
 		if f.ID != 0 {
@@ -180,6 +212,14 @@ templ ShotEntry(f ShotForm) {
 			</form>
 		}
 	</section>
+}
+
+// smallCount is an optional number without quick-add buttons.
+func smallCount(value, most, placeholder string) templ.Attributes {
+	return templ.Attributes{
+		"type": "number", "inputmode": "numeric", "min": "0", "max": most, "step": "1", "value": value,
+		"autocomplete": "off", "placeholder": placeholder, "data-shots-target": "extra", "data-action": "shots#check",
+	}
 }
 
 // countField is a number input with buttons that add to it, for sweaty

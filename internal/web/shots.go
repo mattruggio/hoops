@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mattruggio/hoops/internal/stats"
 	"github.com/mattruggio/hoops/internal/store"
@@ -67,11 +68,19 @@ func (s *Server) editShot(w http.ResponseWriter, r *http.Request, u *store.User)
 		return
 	}
 	at := l.TakenAt.In(u.Location())
-	s.shotPage(w, r, http.StatusOK, u, views.ShotForm{
+	f := views.ShotForm{
 		ID: l.ID, PlayerID: strconv.FormatInt(l.PlayerID, 10),
 		Date: at.Format(dateLayout), Time: at.Format(timeLayout),
 		Attempts: countText(l.Attempts), Makes: countText(l.Makes),
-	})
+		Pushups: countText(l.Pushups), Note: l.Note,
+	}
+	if l.DribbleSeconds != nil {
+		if minutes := *l.DribbleSeconds / 60; minutes > 0 {
+			f.DribbleMin = strconv.Itoa(minutes)
+		}
+		f.DribbleSec = strconv.Itoa(*l.DribbleSeconds % 60)
+	}
+	s.shotPage(w, r, http.StatusOK, u, f)
 }
 
 func (s *Server) shotPage(w http.ResponseWriter, r *http.Request, status int, u *store.User, f views.ShotForm) {
@@ -121,7 +130,12 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 		Time:     r.PostFormValue("time"),
 		Attempts: strings.TrimSpace(r.PostFormValue("attempts")),
 		Makes:    strings.TrimSpace(r.PostFormValue("makes")),
-		Errors:   views.Errors{},
+		Pushups:  strings.TrimSpace(r.PostFormValue("pushups")),
+		// Browsers send line breaks as two characters but count them as one.
+		Note:       strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("note"), "\r\n", "\n")),
+		DribbleMin: strings.TrimSpace(r.PostFormValue("dribble_min")),
+		DribbleSec: strings.TrimSpace(r.PostFormValue("dribble_sec")),
+		Errors:     views.Errors{},
 	}
 	var l store.ShotLog
 	if existing != nil {
@@ -146,9 +160,18 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 	if l.Makes, ok = parseCount(f.Makes, 0); !ok {
 		f.Errors["makes"] = "Use a number from 0 to 10,000, or leave it blank."
 	}
+	if l.Pushups, ok = parseCount(f.Pushups, 0); !ok {
+		f.Errors["pushups"] = "Use a number from 0 to 10,000, or leave it blank."
+	}
+	if l.DribbleSeconds, ok = parseDuration(f.DribbleMin, f.DribbleSec); !ok {
+		f.Errors["dribble"] = "Use whole minutes and seconds, or leave them blank."
+	}
+	if l.Note = f.Note; utf8.RuneCountInString(l.Note) > views.NoteMax || !validText(l.Note) {
+		f.Errors["note"] = "Use at most 500 characters."
+	}
 	switch {
-	case f.Attempts == "" && f.Makes == "":
-		f.Errors["attempts"] = "Enter shots taken, shots made, or both."
+	case f.Attempts+f.Makes+f.Pushups+f.DribbleMin+f.DribbleSec == "":
+		f.Errors["attempts"] = "Enter at least one number."
 	case l.Attempts != nil && l.Makes != nil && *l.Makes > *l.Attempts:
 		f.Errors["makes"] = "You can't make more shots than you took."
 	}
@@ -186,7 +209,7 @@ func (s *Server) cheer(r *http.Request, u *store.User, added store.ShotLog) stri
 	return views.Cheer(stats.FeatsOf(shots, added, s.now().In(u.Location())))
 }
 
-// parseCount reads an optional number of shots. Blank is nil: not logged.
+// parseCount reads an optional number. Blank is nil: not logged.
 func parseCount(s string, least int) (n *int, ok bool) {
 	if s == "" {
 		return nil, true
@@ -196,6 +219,27 @@ func parseCount(s string, least int) (n *int, ok bool) {
 		return nil, false
 	}
 	return &v, true
+}
+
+// parseDuration reads optional minutes and seconds as seconds. Either may be
+// blank, and seconds may go past 59, so 90 seconds is fine too.
+func parseDuration(minutes, seconds string) (total *int, ok bool) {
+	m, okMinutes := parseCount(minutes, 0)
+	s, okSeconds := parseCount(seconds, 0)
+	if !okMinutes || !okSeconds {
+		return nil, false
+	}
+	if m == nil && s == nil {
+		return nil, true
+	}
+	n := 0
+	if m != nil {
+		n = *m * 60
+	}
+	if s != nil {
+		n += *s
+	}
+	return &n, true
 }
 
 func countText(n *int) string {

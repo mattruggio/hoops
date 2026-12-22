@@ -252,7 +252,7 @@ func TestShotValidation(t *testing.T) {
 	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, 11, 422), "more shots than you took")
 	contains(t, b.logShots(id, "2026-01-05", "10:00", 0, 0, 422), "Use a number from 1")
 	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, -1, 422), "Use a number from 0")
-	contains(t, b.logCounts(id, "", "", 422), "shots taken, shots made, or both")
+	contains(t, b.logCounts(id, "", "", 422), "Enter at least one number.")
 	contains(t, b.logCounts(id, "ten", "", 422), "Use a number from 1")
 	contains(t, b.logShots(id, "2999-01-05", "10:00", 10, 5, 422), "already happened")
 	contains(t, b.logShots(id, "01/05/2026", "10:00", 10, 5, 422), "date and time")
@@ -300,6 +300,58 @@ func TestEitherCountMayBeLeftBlank(t *testing.T) {
 			t.Errorf("%s shows a percentage", path)
 		}
 	}
+}
+
+func TestExtras(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
+	b := a.signup("matt", "UTC")
+	id := b.addPlayer("Jayson")
+	log := func(status int, fields ...string) string {
+		t.Helper()
+		return b.post("/shots", status, append([]string{"player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00"}, fields...)...)
+	}
+	last := func() string {
+		return value[string](a, "SELECT concat_ws('|', coalesce(makes::text, 'null'), coalesce(pushups::text, 'null'), coalesce(dribble_seconds::text, 'null'), note) FROM shot_logs ORDER BY id DESC LIMIT 1")
+	}
+
+	for _, tc := range []struct {
+		fields       []string
+		stored, says string
+	}{
+		{[]string{"pushups", "30"}, "null|30|null|", "Logged 30 push-ups for Jayson."},
+		{[]string{"pushups", "0", "dribble_min", "2"}, "null|0|120|", "0 push-ups, 2:00 dribble chairs"},
+		{[]string{"dribble_sec", "90"}, "null|null|90|", "1:30 dribble chairs"},
+		{[]string{"makes", "21", "dribble_min", "1", "dribble_sec", "5", "note", " Left hand\r\n<b>only</b> "}, "21|null|65|Left hand\n<b>only</b>", "Logged 21 made, 1:05 dribble chairs"},
+	} {
+		page := log(200, tc.fields...)
+		if got := last(); got != tc.stored {
+			t.Errorf("%v stored %q, want %q", tc.fields, got, tc.stored)
+		}
+		contains(t, page, tc.says)
+	}
+	page := b.get("/shots", 200)
+	contains(t, page, "&lt;b&gt;only&lt;/b&gt;")
+	contains(t, page, "0 push-ups · 2:00 dribble chairs")
+	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
+	if got := names(b.get("/leaderboard?board=taken", 200)); got != "[]" {
+		t.Errorf("push-ups put %s on the leaderboard", got)
+	}
+
+	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT max(id) FROM shot_logs"))
+	form := b.get(entry+"/edit", 200)
+	contains(t, form, "Left hand")
+	for name, value := range map[string]string{"dribble_min": "1", "dribble_sec": "5"} {
+		if !regexp.MustCompile(`<input name="` + name + `"[^>]* value="` + value + `"`).MatchString(form) {
+			t.Errorf("the edit form does not show %s as %s", name, value)
+		}
+	}
+
+	log(200, "pushups", "1", "note", strings.Repeat("é", 500))
+	contains(t, log(422, "pushups", "1", "note", strings.Repeat("é", 501)), "at most 500 characters")
+	contains(t, log(422, "note", "Rest day"), "Enter at least one number.")
+	contains(t, log(422, "pushups", "-1"), "Use a number from 0")
+	contains(t, log(422, "dribble_min", "1.5"), "whole minutes and seconds")
 }
 
 func TestLoggingIsCelebrated(t *testing.T) {

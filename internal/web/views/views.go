@@ -19,6 +19,8 @@ const (
 	// Browsers run the pattern too, and need the hyphen escaped.
 	NamePattern = `[A-Za-z0-9]+([_\-][A-Za-z0-9]+)*`
 	NameMax     = 30
+	// NoteMax is the longest note on an entry, in characters.
+	NoteMax = 500
 )
 
 type Assets struct {
@@ -64,6 +66,7 @@ type AccountForm struct {
 type ShotForm struct {
 	ID                                    int64 // 0 for a new entry
 	PlayerID, Date, Time, Attempts, Makes string
+	Pushups, DribbleMin, DribbleSec, Note string
 	TimeZone                              string
 	Players                               []store.Player
 	Errors                                Errors
@@ -155,7 +158,19 @@ func Counts(l store.ShotLog) string {
 	if l.Attempts != nil {
 		parts = append(parts, commas(*l.Attempts)+" taken")
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(append(parts, extras(l)...), ", ")
+}
+
+// extras are an entry's numbers besides shots.
+func extras(l store.ShotLog) []string {
+	var parts []string
+	if l.Pushups != nil {
+		parts = append(parts, plural(*l.Pushups, "push-up"))
+	}
+	if n := l.DribbleSeconds; n != nil {
+		parts = append(parts, fmt.Sprintf("%d:%02d dribble chairs", *n/60, *n%60))
+	}
+	return parts
 }
 
 // Cheer celebrates the best thing about a new entry.

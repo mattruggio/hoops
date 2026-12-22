@@ -1,8 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
 
-// The shot form's quick-add buttons, and checks that span both numbers.
+// The shot form's quick-add buttons, and checks that span several numbers.
 export default class extends Controller {
-  static targets = ["attempts", "makes"]
+  static targets = ["attempts", "makes", "extra"]
 
   connect() {
     this.check()
@@ -17,8 +17,8 @@ export default class extends Controller {
   check() {
     const attempts = this.attemptsTarget.valueAsNumber
     const makes = this.makesTarget.valueAsNumber
-    const blank = !this.attemptsTarget.value && !this.makesTarget.value
-    this.attemptsTarget.setCustomValidity(blank ? "Enter shots taken, shots made, or both." : "")
+    const blank = [this.attemptsTarget, this.makesTarget, ...this.extraTargets].every((input) => !input.value)
+    this.attemptsTarget.setCustomValidity(blank ? "Enter at least one number." : "")
     this.makesTarget.setCustomValidity(makes > attempts ? "You can't make more shots than you took." : "")
   }
 }

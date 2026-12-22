@@ -37,7 +37,7 @@ Rules worth knowing:
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
 - **The leaderboard** is personal: it ranks your own players with the ones you follow, by shots made or by shots taken.
 - **Badges** (`internal/stats/badges.go`) are worked out from the shot log, never stored, so correcting an entry corrects them. Days are the owner's days. Daily streaks stop at 30 because players need rest; longer consistency is rewarded by the week.
-- **Reps, not perfection:** the app never shows a shooting percentage. Shots taken and shots made are each optional, and an entry needs only one. A blank is stored as NULL, "not logged", never as 0.
+- **Reps, not perfection:** the app never shows a shooting percentage. Every number is optional: shots taken, shots made, push-ups, and dribble chairs (stored in seconds). An entry needs only one. Push-ups, dribble chairs, and notes show in the owner's log and count toward streaks, but not on leaderboards. A blank is stored as NULL, "not logged", never as 0.
 
 ## Deploy
 

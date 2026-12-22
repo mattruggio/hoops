@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// ShotLog is one entry: shots a player took in one go. Attempts and Makes are
-// nil when not logged, but never both.
+// ShotLog is one entry: what a player did in one workout. Each number is nil
+// when not logged, but never all of them.
 type ShotLog struct {
 	ID         int64
 	PlayerID   int64
@@ -14,9 +14,13 @@ type ShotLog struct {
 	TakenAt    time.Time
 	Attempts   *int
 	Makes      *int
+	Pushups    *int
+	// DribbleSeconds is time spent on dribble chairs.
+	DribbleSeconds *int
+	Note           string
 }
 
-const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes`
+const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes, l.pushups, l.dribble_seconds, l.note`
 
 // AllShots returns every entry of the user's players, for stats.
 func (s *Store) AllShots(ctx context.Context, userID int64) ([]ShotLog, error) {
@@ -49,18 +53,19 @@ func (s *Store) Shot(ctx context.Context, userID, id int64) (ShotLog, error) {
 
 func (s *Store) CreateShot(ctx context.Context, userID int64, l ShotLog) error {
 	return s.change(ctx, `
-		INSERT INTO shot_logs (player_id, taken_at, attempts, makes)
-		SELECT p.id, $3, $4, $5 FROM players p WHERE p.id = $1 AND p.user_id = $2`,
-		l.PlayerID, userID, l.TakenAt, l.Attempts, l.Makes)
+		INSERT INTO shot_logs (player_id, taken_at, attempts, makes, pushups, dribble_seconds, note)
+		SELECT p.id, $3, $4, $5, $6, $7, $8 FROM players p WHERE p.id = $1 AND p.user_id = $2`,
+		l.PlayerID, userID, l.TakenAt, l.Attempts, l.Makes, l.Pushups, l.DribbleSeconds, l.Note)
 }
 
 // UpdateShot can also move the entry to another of the user's players.
 func (s *Store) UpdateShot(ctx context.Context, userID int64, l ShotLog) error {
 	return s.change(ctx, `
-		UPDATE shot_logs l SET player_id = target.id, taken_at = $4, attempts = $5, makes = $6, updated_at = now()
+		UPDATE shot_logs l SET player_id = target.id, taken_at = $4, attempts = $5, makes = $6,
+			pushups = $7, dribble_seconds = $8, note = $9, updated_at = now()
 		FROM players owner, players target
 		WHERE l.id = $1 AND owner.id = l.player_id AND owner.user_id = $2 AND target.id = $3 AND target.user_id = $2`,
-		l.ID, userID, l.PlayerID, l.TakenAt, l.Attempts, l.Makes)
+		l.ID, userID, l.PlayerID, l.TakenAt, l.Attempts, l.Makes, l.Pushups, l.DribbleSeconds, l.Note)
 }
 
 func (s *Store) DeleteShot(ctx context.Context, userID, id int64) error {

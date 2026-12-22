@@ -486,6 +486,45 @@ form.card,
   gap: 0.75rem;
 }
 
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  align-content: start;
+}
+
+.field legend {
+  margin-bottom: 0.3rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.duration {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.field .duration label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.field .duration input {
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.pair > .field {
+  align-content: start;
+}
+
+.note {
+  white-space: pre-line;
+  font-style: italic;
+}
+
 .count input {
   font-size: 1.5rem;
   font-weight: 700;

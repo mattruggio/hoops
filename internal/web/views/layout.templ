@@ -3,6 +3,7 @@ package views
 import (
 	"fmt"
 	"github.com/mattruggio/hoops/internal/store"
+	"strings"
 )
 
 templ Layout(p Page) {
@@ -237,6 +238,12 @@ templ entries(shots []store.ShotLog, d entryStyle) {
 						} else {
 							{ day(l.TakenAt, d.Location) }
 							<small>{ clock(l.TakenAt, d.Location) }</small>
+						}
+						if more := extras(l); len(more) > 0 {
+							<small>{ strings.Join(more, " · ") }</small>
+						}
+						if l.Note != "" {
+							<small class="note">{ l.Note }</small>
 						}
 					</span>
 					<span class="entry-score">

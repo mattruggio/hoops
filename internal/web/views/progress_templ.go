@@ -149,7 +149,7 @@ func tiles(s stats.Summary) templ.Component {
 			}
 			ctx = templ.InitializeContext(ctx)
 			if s.Streak == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "Shoot today to start one")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "Log today to start one")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -177,7 +177,7 @@ func tiles(s stats.Summary) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "with shots logged")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "with a workout logged")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -50,13 +50,13 @@ templ tiles(s stats.Summary) {
 		}
 		@tile("Streak", plural(s.Streak, "day")) {
 			if s.Streak == 0 {
-				Shoot today to start one
+				Log today to start one
 			} else {
 				in a row
 			}
 		}
 		@tile("Active days", commas(s.ActiveDays)) {
-			with shots logged
+			with a workout logged
 		}
 	</dl>
 }
