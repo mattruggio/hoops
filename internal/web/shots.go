@@ -1,0 +1,247 @@
+package web
+
+import (
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mattruggio/hoops/internal/stats"
+	"github.com/mattruggio/hoops/internal/store"
+	"github.com/mattruggio/hoops/internal/web/views"
+)
+
+const (
+	shotsPerPage = 50
+	maxCount     = 10_000
+	dateLayout   = "2006-01-02"
+	timeLayout   = "15:04"
+)
+
+// listShots pages through every entry, or one player's with ?player=ID.
+func (s *Server) listShots(w http.ResponseWriter, r *http.Request, u *store.User) {
+	players, err := s.db.Players(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	l := views.ShotList{Location: u.Location(), Page: 1}
+	if id := r.URL.Query().Get("player"); id != "" {
+		if l.Player = findPlayer(players, id); l.Player == nil {
+			s.notFound(w, r)
+			return
+		}
+	}
+	if n, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && n > 1 && n < 1_000_000 {
+		l.Page = n
+	}
+	page := views.Page{Title: "Shot log", Nav: "home"}
+	if l.Player != nil {
+		page.PlayerID = l.Player.ID
+	}
+	// One extra row tells whether there is another page.
+	l.Shots, err = s.db.Shots(r.Context(), u.ID, page.PlayerID, shotsPerPage+1, (l.Page-1)*shotsPerPage)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(l.Shots) > shotsPerPage {
+		l.Shots, l.More = l.Shots[:shotsPerPage], true
+	}
+	s.page(w, r, http.StatusOK, page, views.Shots(l))
+}
+
+// newShot starts from the current date and time where the user is.
+func (s *Server) newShot(w http.ResponseWriter, r *http.Request, u *store.User) {
+	now := s.now().In(u.Location())
+	f := views.ShotForm{PlayerID: r.URL.Query().Get("player"), Date: now.Format(dateLayout), Time: now.Format(timeLayout)}
+	s.shotPage(w, r, http.StatusOK, u, f)
+}
+
+func (s *Server) editShot(w http.ResponseWriter, r *http.Request, u *store.User) {
+	l, err := s.shotFromPath(r, u)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	at := l.TakenAt.In(u.Location())
+	s.shotPage(w, r, http.StatusOK, u, views.ShotForm{
+		ID: l.ID, PlayerID: strconv.FormatInt(l.PlayerID, 10),
+		Date: at.Format(dateLayout), Time: at.Format(timeLayout),
+		Attempts: countText(l.Attempts), Makes: countText(l.Makes),
+	})
+}
+
+func (s *Server) shotPage(w http.ResponseWriter, r *http.Request, status int, u *store.User, f views.ShotForm) {
+	players, err := s.db.Players(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(players) == 0 {
+		redirect(w, r, "/players/new", views.Flash{Notice: "Add a player first, then log their shots."})
+		return
+	}
+	f.Players, f.TimeZone = players, u.TimeZone
+	page := views.Page{Title: "Log shots", Nav: "log"}
+	if f.ID != 0 {
+		page.Title = "Edit entry"
+	}
+	if p := findPlayer(players, f.PlayerID); p != nil {
+		page.PlayerID = p.ID
+	}
+	s.page(w, r, status, page, views.ShotEntry(f))
+}
+
+func (s *Server) createShot(w http.ResponseWriter, r *http.Request, u *store.User) {
+	s.saveShot(w, r, u, nil)
+}
+
+func (s *Server) updateShot(w http.ResponseWriter, r *http.Request, u *store.User) {
+	l, err := s.shotFromPath(r, u)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.saveShot(w, r, u, &l)
+}
+
+// saveShot creates an entry, or updates the existing one.
+func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User, existing *store.ShotLog) {
+	players, err := s.db.Players(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f := views.ShotForm{
+		PlayerID: r.PostFormValue("player_id"),
+		Date:     r.PostFormValue("date"),
+		Time:     r.PostFormValue("time"),
+		Attempts: strings.TrimSpace(r.PostFormValue("attempts")),
+		Makes:    strings.TrimSpace(r.PostFormValue("makes")),
+		Errors:   views.Errors{},
+	}
+	var l store.ShotLog
+	if existing != nil {
+		f.ID, l.ID = existing.ID, existing.ID
+	}
+
+	player := findPlayer(players, f.PlayerID)
+	if player == nil {
+		f.Errors["player_id"] = "Choose a player."
+	} else {
+		l.PlayerID = player.ID
+	}
+	if l.TakenAt, err = s.takenAt(f.Date, f.Time, u.Location(), existing); err != nil {
+		f.Errors["date"] = "Enter a date and time."
+	} else if l.TakenAt.Year() < 2000 || l.TakenAt.After(s.now().Add(5*time.Minute)) {
+		f.Errors["date"] = "Enter a date that has already happened."
+	}
+	var ok bool
+	if l.Attempts, ok = parseCount(f.Attempts, 1); !ok {
+		f.Errors["attempts"] = "Use a number from 1 to 10,000, or leave it blank."
+	}
+	if l.Makes, ok = parseCount(f.Makes, 0); !ok {
+		f.Errors["makes"] = "Use a number from 0 to 10,000, or leave it blank."
+	}
+	switch {
+	case f.Attempts == "" && f.Makes == "":
+		f.Errors["attempts"] = "Enter shots taken, shots made, or both."
+	case l.Attempts != nil && l.Makes != nil && *l.Makes > *l.Attempts:
+		f.Errors["makes"] = "You can't make more shots than you took."
+	}
+	if len(f.Errors) > 0 {
+		s.shotPage(w, r, http.StatusUnprocessableEntity, u, f)
+		return
+	}
+
+	notice := "Entry saved."
+	if existing == nil {
+		notice = "Logged " + views.Counts(l) + " for " + player.Name + "."
+		err = s.db.CreateShot(r.Context(), u.ID, l)
+	} else {
+		err = s.db.UpdateShot(r.Context(), u.ID, l)
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if existing == nil {
+		notice += " " + s.cheer(r, u, l)
+	}
+	redirect(w, r, views.PlayerPath(l.PlayerID), views.Flash{Notice: notice})
+}
+
+// cheer is some encouragement for the entry just logged.
+func (s *Server) cheer(r *http.Request, u *store.User, added store.ShotLog) string {
+	shots, err := s.db.AllShots(r.Context(), u.ID)
+	if err != nil {
+		// The entry is saved, so this is not worth failing over.
+		slog.Error("web: cheer", "err", err)
+		return ""
+	}
+	shots = slices.DeleteFunc(shots, func(l store.ShotLog) bool { return l.PlayerID != added.PlayerID })
+	return views.Cheer(stats.FeatsOf(shots, added, s.now().In(u.Location())))
+}
+
+// parseCount reads an optional number of shots. Blank is nil: not logged.
+func parseCount(s string, least int) (n *int, ok bool) {
+	if s == "" {
+		return nil, true
+	}
+	v, err := strconv.Atoi(s)
+	if err != nil || v < least || v > maxCount {
+		return nil, false
+	}
+	return &v, true
+}
+
+func countText(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+// takenAt reads the form's local date and time as a moment. When an edit
+// leaves them alone, the original moment is kept: when clocks go back, the
+// same local time happens twice and only the original knows which it was.
+func (s *Server) takenAt(date, clock string, loc *time.Location, existing *store.ShotLog) (time.Time, error) {
+	if existing != nil {
+		if at := existing.TakenAt.In(loc); at.Format(dateLayout) == date && at.Format(timeLayout) == clock {
+			return existing.TakenAt, nil
+		}
+	}
+	return time.ParseInLocation(dateLayout+" "+timeLayout, date+" "+clock, loc)
+}
+
+func (s *Server) deleteShot(w http.ResponseWriter, r *http.Request, u *store.User) {
+	l, err := s.shotFromPath(r, u)
+	if err == nil {
+		err = s.db.DeleteShot(r.Context(), u.ID, l.ID)
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	redirect(w, r, views.PlayerPath(l.PlayerID), views.Flash{Notice: "Entry deleted."})
+}
+
+func (s *Server) shotFromPath(r *http.Request, u *store.User) (store.ShotLog, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return store.ShotLog{}, err
+	}
+	return s.db.Shot(r.Context(), u.ID, id)
+}
+
+func findPlayer(players []store.Player, id string) *store.Player {
+	for i := range players {
+		if strconv.FormatInt(players[i].ID, 10) == id {
+			return &players[i]
+		}
+	}
+	return nil
+}

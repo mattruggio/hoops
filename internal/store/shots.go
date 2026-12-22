@@ -1,0 +1,61 @@
+package store
+
+import (
+	"context"
+	"time"
+)
+
+// ShotLog is one entry: shots a player took in one go. Attempts and Makes are
+// nil when not logged, but never both.
+type ShotLog struct {
+	ID         int64
+	PlayerID   int64
+	PlayerName string
+	TakenAt    time.Time
+	Attempts   *int
+	Makes      *int
+}
+
+const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes`
+
+// AllShots returns every entry of the user's players, for stats.
+func (s *Store) AllShots(ctx context.Context, userID int64) ([]ShotLog, error) {
+	return many[ShotLog](ctx, s, `
+		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id
+		WHERE p.user_id = $1 ORDER BY l.taken_at, l.id`, userID)
+}
+
+// Shots pages through entries, newest first. playerID 0 means every player.
+func (s *Store) Shots(ctx context.Context, userID, playerID int64, limit, offset int) ([]ShotLog, error) {
+	return many[ShotLog](ctx, s, `
+		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id
+		WHERE p.user_id = $1 AND ($2::bigint = 0 OR p.id = $2)
+		ORDER BY l.taken_at DESC, l.id DESC LIMIT $3 OFFSET $4`, userID, playerID, limit, offset)
+}
+
+func (s *Store) Shot(ctx context.Context, userID, id int64) (ShotLog, error) {
+	return one[ShotLog](ctx, s, `
+		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id
+		WHERE l.id = $1 AND p.user_id = $2`, id, userID)
+}
+
+func (s *Store) CreateShot(ctx context.Context, userID int64, l ShotLog) error {
+	return s.change(ctx, `
+		INSERT INTO shot_logs (player_id, taken_at, attempts, makes)
+		SELECT p.id, $3, $4, $5 FROM players p WHERE p.id = $1 AND p.user_id = $2`,
+		l.PlayerID, userID, l.TakenAt, l.Attempts, l.Makes)
+}
+
+// UpdateShot can also move the entry to another of the user's players.
+func (s *Store) UpdateShot(ctx context.Context, userID int64, l ShotLog) error {
+	return s.change(ctx, `
+		UPDATE shot_logs l SET player_id = target.id, taken_at = $4, attempts = $5, makes = $6, updated_at = now()
+		FROM players owner, players target
+		WHERE l.id = $1 AND owner.id = l.player_id AND owner.user_id = $2 AND target.id = $3 AND target.user_id = $2`,
+		l.ID, userID, l.PlayerID, l.TakenAt, l.Attempts, l.Makes)
+}
+
+func (s *Store) DeleteShot(ctx context.Context, userID, id int64) error {
+	return s.change(ctx, `
+		DELETE FROM shot_logs l USING players p WHERE l.id = $1 AND p.id = l.player_id AND p.user_id = $2`, id, userID)
+}

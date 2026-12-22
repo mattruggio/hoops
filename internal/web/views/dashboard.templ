@@ -1,0 +1,329 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/stats"
+	"github.com/mattruggio/hoops/internal/store"
+	"strings"
+	"time"
+)
+
+type entryStyle struct {
+	Location   *time.Location
+	ShowPlayer bool
+}
+
+templ Dashboard(d DashboardData) {
+	if len(d.Players) == 0 {
+		<section class="empty">
+			<h1>Build your roster</h1>
+			<p>Add a player, then log their shots to see how they're trending.</p>
+			<a class="button" href="/players/new">Add your first player</a>
+		</section>
+	} else {
+		<nav class="chips" aria-label="Players">
+			@chip(dashboardPath(nil, d.Summary.Range), "All players", d.Player == nil)
+			for _, p := range d.Players {
+				@chip(dashboardPath(&p, d.Summary.Range), p.Name, d.Player != nil && d.Player.ID == p.ID)
+			}
+			<a class="chip add" href="/players/new">+ Add player</a>
+		</nav>
+		<div class="heading">
+			if d.Player != nil {
+				@playerBadge(*d.Player)
+				<div>
+					<h1>{ d.Player.Name }</h1>
+					<a class="subtle" href={ templ.SafeURL(PlayerPath(d.Player.ID) + "/edit") }>Edit player</a>
+				</div>
+				<a class="button" href={ templ.SafeURL(newShotPath(d.Player.ID)) }>Log shots</a>
+			} else {
+				<h1>All players</h1>
+				<a class="button" href="/shots/new">Log shots</a>
+			}
+		</div>
+		if d.Player != nil && len(d.Player.Teams) > 0 {
+			<ul class="teams" aria-label="Teams">
+				for _, t := range d.Player.Teams {
+					<li>{ t }</li>
+				}
+			</ul>
+		}
+		if d.Goal != nil {
+			<section class="card">
+				@goalBar(d.Goal)
+			</section>
+		}
+		<nav class="segments" aria-label="Date range">
+			for _, r := range stats.Ranges {
+				@segment(dashboardPath(d.Player, r), rangeName(r), r == d.Summary.Range)
+			}
+		</nav>
+		if d.Summary.ActiveDays == 0 {
+			<section class="card empty">
+				<h2>No shots here yet</h2>
+				if len(d.Recent) > 0 {
+					<p>Try a longer date range, or get some shots up.</p>
+				} else {
+					<p>Get some shots up, then log them to start the charts.</p>
+				}
+			</section>
+		} else {
+			@tiles(d.Summary)
+			<div class="charts">
+				if d.Summary.Made.Logged {
+					@seriesChart(newChart("made", d.Summary.Made, d.Summary.Unit))
+				}
+				if d.Summary.Taken.Logged {
+					@seriesChart(newChart("taken", d.Summary.Taken, d.Summary.Unit))
+				}
+			</div>
+		}
+		if d.Player == nil {
+			@roster(d)
+		}
+		if len(d.Recent) > 0 {
+			<section class="card">
+				<div class="card-head">
+					<h2>Latest entries</h2>
+					<a href={ templ.SafeURL(ShotList{Player: d.Player}.path(1)) }>See all</a>
+				</div>
+				@entries(d.Recent, entryStyle{Location: d.Location, ShowPlayer: d.Player == nil})
+			</section>
+		}
+	}
+}
+
+templ chip(href, label string, active bool) {
+	<a
+		class="chip"
+		href={ templ.SafeURL(href) }
+		if active {
+			aria-current="page"
+		}
+	>{ label }</a>
+}
+
+templ segment(href, label string, active bool) {
+	<a
+		href={ templ.SafeURL(href) }
+		if active {
+			aria-current="page"
+		}
+	>{ label }</a>
+}
+
+// tiles leaves out whichever number was not logged in the range, so people
+// who only track one never see zeros for the other.
+templ tiles(s stats.Summary) {
+	<dl class="tiles">
+		if s.Made.Logged {
+			@seriesTiles("made", s.Made)
+		}
+		if s.Taken.Logged {
+			@seriesTiles("taken", s.Taken)
+		}
+		@tile("Streak", plural(s.Streak, "day")) {
+			if s.Streak == 0 {
+				Shoot today to start one
+			} else {
+				in a row
+			}
+		}
+		if s.Both.Attempts > 0 {
+			@tile("FG%", percent(s.Both)) {
+				if s.PreviousBoth.Attempts > 0 {
+					@changeNote(percentChange(s.Both, s.PreviousBoth))
+				} else {
+					when both were logged
+				}
+			}
+		} else {
+			@tile("Active days", commas(s.ActiveDays)) {
+				with shots logged
+			}
+		}
+	</dl>
+}
+
+templ seriesTiles(name string, s stats.Series) {
+	@tile("Shots "+name, commas(s.N)) {
+		if s.Previous.Logged {
+			@changeNote(countChange(s.N, s.Previous.N))
+		}
+	}
+	@tile("Avg "+name+" a day", commas(s.PerDay)) {
+		best { commas(s.Best) }, { s.BestDay.Format("Jan 2") }
+	}
+}
+
+templ tile(label, value string) {
+	<div>
+		<dt>{ label }</dt>
+		<dd>
+			<strong>{ value }</strong>
+			<small>
+				{ children... }
+			</small>
+		</dd>
+	</div>
+}
+
+templ changeNote(c change) {
+	<span class={ c.Class }>{ c.Text }</span> vs prior
+}
+
+templ seriesChart(c chart) {
+	<section class={ "card", c.Name } data-controller="chart">
+		<div class="card-head">
+			<h2>Shots { c.Name } per { string(c.Unit) }</h2>
+			<p class="legend">{ c.trendName() }</p>
+		</div>
+		<p class="readout" data-chart-target="readout" aria-live="polite">{ c.detail(c.Buckets[len(c.Buckets)-1]) }</p>
+		<div class="plot">
+			<div class="y-axis" aria-hidden="true">
+				<span>{ commas(c.Max) }</span>
+				<span>{ commas(c.Max / 2) }</span>
+				<span>0</span>
+			</div>
+			<svg viewBox={ c.viewBox() } preserveAspectRatio="none" role="img" aria-label={ fmt.Sprintf("Shots %s per %s", c.Name, c.Unit) } data-action="pointermove->chart#show pointerdown->chart#show">
+				<path class="grid" d={ fmt.Sprintf("M0 0H%[1]dM0 50H%[1]dM0 100H%[1]d", len(c.Buckets)) }></path>
+				for i, b := range c.Buckets {
+					if b.N > 0 {
+						<rect class="bar" x={ num(float64(i) + 0.12) } width="0.76" y={ num(c.y(float64(b.N))) } height={ num(100 - c.y(float64(b.N))) }></rect>
+					}
+				}
+				<path class="trend" d={ c.trend() }></path>
+				for i, b := range c.Buckets {
+					<rect class="column" x={ fmt.Sprint(i) } width="1" y="0" height="100" data-detail={ c.detail(b) }></rect>
+				}
+			</svg>
+			<div class="x-axis" aria-hidden="true">
+				for _, t := range c.ticks() {
+					<span>{ t }</span>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+templ roster(d DashboardData) {
+	<section class="card">
+		<h2>Roster</h2>
+		<ul class="entries">
+			for _, p := range d.Players {
+				<li>
+					<a href={ templ.SafeURL(dashboardPath(&p, d.Summary.Range)) }>
+						@playerBadge(p)
+						<span class="entry-main">
+							<strong>{ p.Name }</strong>
+							if len(p.Teams) > 0 {
+								<small>{ strings.Join(p.Teams, " · ") }</small>
+							}
+							if !p.Shared {
+								<small>Not on the leaderboard</small>
+							}
+						</span>
+						<span class="entry-score">
+							if t := d.ByPlayer[p.ID].Made; t.Logged {
+								<span><strong>{ commas(t.N) }</strong> made</span>
+							}
+							if t := d.ByPlayer[p.ID].Taken; t.Logged {
+								<span><strong>{ commas(t.N) }</strong> taken</span>
+							}
+						</span>
+					</a>
+				</li>
+			}
+		</ul>
+	</section>
+}
+
+templ Shots(l ShotList) {
+	<div class="heading">
+		<div>
+			<h1>Shot log</h1>
+			if l.Player != nil {
+				<a class="subtle" href={ templ.SafeURL(PlayerPath(l.Player.ID)) }>{ l.Player.Name }</a>
+			} else {
+				<span class="subtle">All players</span>
+			}
+		</div>
+		if l.Player != nil {
+			<a class="button" href={ templ.SafeURL(newShotPath(l.Player.ID)) }>Log shots</a>
+		} else {
+			<a class="button" href="/shots/new">Log shots</a>
+		}
+	</div>
+	<section class="card">
+		if len(l.Shots) == 0 {
+			<p>No entries here.</p>
+		} else {
+			@entries(l.Shots, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil})
+		}
+	</section>
+	if l.Page > 1 || l.More {
+		<nav class="pager" aria-label="Pages">
+			if l.Page > 1 {
+				<a class="button quiet" href={ templ.SafeURL(l.path(l.Page - 1)) }>Newer</a>
+			}
+			if l.More {
+				<a class="button quiet" href={ templ.SafeURL(l.path(l.Page + 1)) }>Older</a>
+			}
+		</nav>
+	}
+}
+
+templ Leaderboard(b Board) {
+	<div class="heading">
+		<h1>Leaderboard</h1>
+	</div>
+	<nav class="segments" aria-label="Leaderboard">
+		@segment(b.path(store.Made, b.Range), "Shots made", b.Board == store.Made)
+		@segment(b.path(store.Taken, b.Range), "Shots taken", b.Board == store.Taken)
+	</nav>
+	<nav class="segments" aria-label="Date range">
+		for _, r := range stats.Ranges {
+			@segment(b.path(b.Board, r), rangeName(r), r == b.Range)
+		}
+	</nav>
+	<section class="card">
+		if len(b.Leaders) == 0 {
+			<div class="empty">
+				<h2>Nobody yet</h2>
+				<p>The top spot is wide open.</p>
+			</div>
+		} else {
+			<ol class="entries leaders">
+				for i, l := range b.Leaders {
+					<li class={ templ.KV("mine", l.UserID == b.UserID) }>
+						<span class="rank">{ fmt.Sprint(i + 1) }</span>
+						if l.AvatarVersion != "" {
+							<img class="photo" src={ playerPhotoPath(l.PlayerID, l.AvatarVersion) } alt="" loading="lazy"/>
+						} else {
+							@userPhoto(l.UserID, l.Username, l.UserAvatarVersion, "")
+						}
+						<span class="entry-main">
+							<strong>
+								{ l.Name }
+								if l.Number != "" {
+									<span class="number">#{ l.Number }</span>
+								}
+							</strong>
+							<small>{ l.Username }</small>
+						</span>
+						<strong class="entry-score">{ commas(l.Shots) }</strong>
+					</li>
+				}
+			</ol>
+		}
+	</section>
+	if b.UserID == 0 {
+		<section class="closer">
+			<h2>Think you can top that?</h2>
+			<p>Log your shots and claim your spot.</p>
+			<a class="button" href="/signup">Start tracking</a>
+		</section>
+	} else {
+		<p class="hint">This page is public. Players show up here unless sharing is turned off on their profile.</p>
+	}
+}

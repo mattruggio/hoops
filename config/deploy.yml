@@ -1,0 +1,33 @@
+# Deploys the app to the shared droplet (github.com/mattruggio/droplet owns
+# Postgres and its backups).
+service: hoops
+image: mattruggio/hoops
+
+servers:
+  web:
+    - <%= ENV.fetch("DROPLET_HOST") %>
+
+proxy:
+  ssl: true
+  host: <%= ENV.fetch("HOOPS_HOST") %>
+  app_port: 8080
+  healthcheck:
+    path: /up
+    interval: 2
+    timeout: 60
+
+registry:
+  server: ghcr.io
+  username: mattruggio
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+env:
+  secret:
+    - DATABASE_URL
+
+aliases:
+  logs: app logs -f

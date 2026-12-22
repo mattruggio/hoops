@@ -1,0 +1,558 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"fmt"
+	"image"
+	"image/png"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/mattruggio/hoops/internal/pgtest"
+	"github.com/mattruggio/hoops/internal/store"
+)
+
+func TestMain(m *testing.M) {
+	bcryptCost = bcrypt.MinCost
+	os.Exit(pgtest.Main(m, func(ctx context.Context, url string) error {
+		db, err := store.Open(ctx, url)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		return db.Migrate(ctx)
+	}))
+}
+
+// app is a running server with its own database.
+type app struct {
+	t    *testing.T
+	url  string
+	srv  *Server
+	conn *pgx.Conn
+}
+
+func newApp(t *testing.T) *app {
+	t.Helper()
+	ctx := context.Background()
+	dbURL := pgtest.NewDB(t)
+	db, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	srv, err := New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close(ctx) })
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	return &app{t, ts.URL, srv, conn}
+}
+
+// value reads one value straight from the database.
+func value[T any](a *app, sql string, args ...any) T {
+	a.t.Helper()
+	var v T
+	if err := a.conn.QueryRow(context.Background(), sql, args...).Scan(&v); err != nil {
+		a.t.Fatalf("%s: %v", sql, err)
+	}
+	return v
+}
+
+// browser is one visitor with their own cookies.
+type browser struct {
+	a      *app
+	client *http.Client
+}
+
+func (a *app) browser() *browser {
+	jar, _ := cookiejar.New(nil)
+	return &browser{a, &http.Client{Jar: jar}}
+}
+
+func (a *app) signup(username, zone string) *browser {
+	a.t.Helper()
+	b := a.browser()
+	b.post("/signup", 200, "username", username, "password", "correct horse", "time_zone", zone)
+	return b
+}
+
+// do sends the request, follows redirects, and checks the final status.
+func (b *browser) do(req *http.Request, status int) string {
+	b.a.t.Helper()
+	res, err := b.client.Do(req)
+	if err != nil {
+		b.a.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != status {
+		b.a.t.Fatalf("%s %s = %d, want %d", req.Method, req.URL.Path, res.StatusCode, status)
+	}
+	return string(body)
+}
+
+func (b *browser) get(path string, status int) string {
+	b.a.t.Helper()
+	req, _ := http.NewRequest("GET", b.a.url+path, nil)
+	return b.do(req, status)
+}
+
+func (b *browser) post(path string, status int, fields ...string) string {
+	b.a.t.Helper()
+	form := url.Values{}
+	for i := 0; i < len(fields); i += 2 {
+		form.Set(fields[i], fields[i+1])
+	}
+	req, _ := http.NewRequest("POST", b.a.url+path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return b.do(req, status)
+}
+
+func (b *browser) addPlayer(name string, shared bool) int64 {
+	b.a.t.Helper()
+	fields := []string{"name", name}
+	if shared {
+		fields = append(fields, "shared", "1")
+	}
+	b.post("/players", 200, fields...)
+	return value[int64](b.a, "SELECT max(id) FROM players")
+}
+
+func (b *browser) logShots(player int64, date, clock string, attempts, makes, status int) string {
+	b.a.t.Helper()
+	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", date, "time", clock,
+		"attempts", fmt.Sprint(attempts), "makes", fmt.Sprint(makes))
+}
+
+// logCounts logs an entry with either number left blank.
+func (b *browser) logCounts(player int64, attempts, makes string, status int) string {
+	b.a.t.Helper()
+	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", "2026-01-05", "time", "10:00",
+		"attempts", attempts, "makes", makes)
+}
+
+func contains(t *testing.T, body, want string) {
+	t.Helper()
+	if !strings.Contains(body, want) {
+		t.Errorf("page is missing %q", want)
+	}
+}
+
+func TestUsernames(t *testing.T) {
+	a := newApp(t)
+	a.signup("Matt-Ruggio", "UTC")
+	try := func(username string) string {
+		return a.browser().post("/signup", 422, "username", username, "password", "correct horse", "time_zone", "UTC")
+	}
+	contains(t, try("matt-ruggio"), usernameTaken)
+	for _, bad := range []string{"", "-matt", "matt-", "ma--tt", "matt_r", "matt r", "matt@example.com", "mátt", strings.Repeat("a", 31)} {
+		contains(t, try(bad), "single hyphens")
+	}
+	a.signup("a", "UTC")
+	other := a.signup(strings.Repeat("a", 30), "UTC")
+	contains(t, other.post("/account", 422, "username", "MATT-RUGGIO", "time_zone", "UTC"), usernameTaken)
+	contains(t, other.post("/account", 200, "username", strings.Repeat("A", 30), "time_zone", "UTC"), "Profile saved.")
+
+	b := a.browser()
+	contains(t, b.post("/login", 200, "username", "MATT-ruggio", "password", "correct horse"), "Build your roster")
+}
+
+func TestPasswordsAndSessions(t *testing.T) {
+	a := newApp(t)
+	phone := a.signup("matt", "UTC")
+	a.signup("nay", "UTC")
+	digests := value[[]string](a, "SELECT array_agg(password_digest) FROM users")
+	if !strings.HasPrefix(digests[0], "$2a$") || digests[0] == digests[1] {
+		t.Errorf("digests %q are not separately salted bcrypt hashes", digests)
+	}
+
+	laptop := a.browser()
+	laptop.post("/login", 422, "username", "matt", "password", "wrong horse")
+	laptop.post("/login", 422, "username", "nobody", "password", "correct horse")
+	laptop.post("/login", 200, "username", "matt", "password", "correct horse")
+
+	phone.post("/account/password", 422, "current_password", "wrong horse", "new_password", "battery staple")
+	phone.post("/account/password", 422, "current_password", "correct horse", "new_password", "short")
+	phone.post("/account/password", 200, "current_password", "correct horse", "new_password", "battery staple")
+	contains(t, phone.get("/account", 200), "Delete account")
+	contains(t, laptop.get("/account", 200), "Please log in first.")
+	a.browser().post("/login", 422, "username", "matt", "password", "correct horse")
+
+	stolen := phone.client.Jar.Cookies(mustURL(a.url))
+	phone.post("/logout", 200)
+	phone.client.Jar.SetCookies(mustURL(a.url), stolen)
+	contains(t, phone.get("/account", 200), "Please log in first.")
+}
+
+func mustURL(s string) *url.URL {
+	u, err := url.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}
+
+func TestShotTimesFollowTheUsersZone(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "America/Chicago")
+	id := b.addPlayer("Jayson", true)
+
+	a.srv.now = func() time.Time { return time.Date(2026, 11, 2, 3, 30, 0, 0, time.UTC) }
+	form := b.get("/shots/new", 200)
+	contains(t, form, `value="2026-11-01"`)
+	contains(t, form, `value="21:30"`)
+
+	b.logShots(id, "2026-10-31", "18:05", 40, 22, 200)
+	stored := value[time.Time](a, "SELECT taken_at FROM shot_logs")
+	if want := time.Date(2026, 10, 31, 23, 5, 0, 0, time.UTC); !stored.Equal(want) {
+		t.Errorf("stored %v, want %v", stored.UTC(), want)
+	}
+	contains(t, b.get("/shots", 200), "Sat, Oct 31, 2026 · 6:05 PM")
+	b.post("/account", 200, "username", "matt", "time_zone", "Asia/Tokyo")
+	contains(t, b.get("/shots", 200), "Sun, Nov 1, 2026 · 8:05 AM")
+	b.post("/account", 200, "username", "matt", "time_zone", "America/Chicago")
+
+	// 1:30 AM happens twice on Nov 1. Editing the count must not move the
+	// entry from the second to the first.
+	second := time.Date(2026, 11, 1, 7, 30, 0, 0, time.UTC)
+	if _, err := a.conn.Exec(context.Background(), "UPDATE shot_logs SET taken_at = $1", second); err != nil {
+		t.Fatal(err)
+	}
+	shot := value[int64](a, "SELECT id FROM shot_logs")
+	b.post(fmt.Sprintf("/shots/%d", shot), 200, "player_id", fmt.Sprint(id), "date", "2026-11-01", "time", "01:30", "attempts", "41", "makes", "22")
+	if got := value[time.Time](a, "SELECT taken_at FROM shot_logs WHERE attempts = 41"); !got.Equal(second) {
+		t.Errorf("edit moved the entry to %v, want %v", got.UTC(), second)
+	}
+}
+
+func TestShotValidation(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	contains(t, b.get("/shots/new", 200), "Add a player first")
+	id := b.addPlayer("Jayson", true)
+	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, 11, 422), "more shots than you took")
+	contains(t, b.logShots(id, "2026-01-05", "10:00", 0, 0, 422), "Use a number from 1")
+	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, -1, 422), "Use a number from 0")
+	contains(t, b.logCounts(id, "", "", 422), "shots taken, shots made, or both")
+	contains(t, b.logCounts(id, "ten", "", 422), "Use a number from 1")
+	contains(t, b.logShots(id, "2999-01-05", "10:00", 10, 5, 422), "already happened")
+	contains(t, b.logShots(id, "01/05/2026", "10:00", 10, 5, 422), "date and time")
+	contains(t, b.logShots(id+1, "2026-01-05", "10:00", 10, 5, 422), "Choose a player")
+	if n := value[int](a, "SELECT count(*) FROM shot_logs"); n != 0 {
+		t.Errorf("%d invalid entries were saved", n)
+	}
+}
+
+func TestEitherCountMayBeLeftBlank(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
+	b := a.signup("matt", "UTC")
+	id := b.addPlayer("Jayson", true)
+	counts := func() string {
+		return value[string](a, "SELECT string_agg(coalesce(attempts::text, 'null') || '/' || coalesce(makes::text, 'null'), ' ' ORDER BY id) FROM shot_logs")
+	}
+
+	page := b.logCounts(id, "", "21", 200)
+	contains(t, page, "Logged 21 made for Jayson.")
+	contains(t, page, "Shots made per day")
+	for _, unwanted := range []string{"Shots taken per day", "FG%"} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("page shows %q with only makes logged", unwanted)
+		}
+	}
+	page = b.logCounts(id, "50", "", 200)
+	contains(t, page, "Shots taken per day")
+	if strings.Contains(page, "FG%") {
+		t.Error("page shows a percentage from numbers of different entries")
+	}
+	page = b.logCounts(id, "40", "10", 200)
+	contains(t, page, "FG%")
+	contains(t, page, "25.0%")
+	if got := counts(); got != "null/21 50/null 40/10" {
+		t.Errorf("stored %s", got)
+	}
+
+	// An edit can fill in a number or clear it again.
+	first := value[int64](a, "SELECT min(id) FROM shot_logs")
+	edit := func(attempts, makes string) {
+		b.post(fmt.Sprintf("/shots/%d", first), 200, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "attempts", attempts, "makes", makes)
+	}
+	edit("30", "21")
+	edit("30", "")
+	if got := counts(); got != "30/null 50/null 40/10" {
+		t.Errorf("after edits stored %s", got)
+	}
+}
+
+func TestLoggingIsCelebrated(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
+	b := a.signup("matt", "UTC")
+	id := b.addPlayer("Jayson", true)
+	big := b.addPlayer("Somebody else", true)
+	b.logShots(big, "2026-01-04", "10:00", 900, 900, 200)
+
+	page := b.logShots(id, "2026-01-05", "10:00", 40, 40, 200)
+	contains(t, page, "First one in the books.")
+	contains(t, page, "Next up: 100 made")
+	contains(t, b.logShots(id, "2026-01-06", "10:00", 10, 10, 200), "2 days in a row.")
+	contains(t, b.logShots(id, "2026-01-06", "11:00", 35, 35, 200), "New personal best: 45 made in a day!")
+	page = b.logShots(id, "2026-01-03", "10:00", 15, 15, 200)
+	contains(t, page, "100 shots made all time!")
+	contains(t, page, "Next up: 250 made")
+}
+
+func TestHomepage(t *testing.T) {
+	a := newApp(t)
+	page := a.browser().get("/", 200)
+	contains(t, page, "Every shot counts.")
+	contains(t, page, `href="/signup"`)
+	contains(t, a.signup("matt", "UTC").get("/", 200), "Build your roster")
+}
+
+func TestContact(t *testing.T) {
+	a := newApp(t)
+	send := func(fields ...string) string {
+		status := 200
+		if fields[1] == "" || !strings.Contains(fields[3], "@") || fields[5] == "" {
+			status = 422
+		}
+		return a.browser().post("/contact", status, fields...)
+	}
+	contains(t, send("name", "Pat", "email", "pat@example.com", "message", "Love it <b>!"), contactThanks)
+	contains(t, send("name", "", "email", "pat@example.com", "message", "Hi"), "Enter your name")
+	contains(t, send("name", "Pat", "email", "nope", "message", "Hi"), "address we can reply to")
+	contains(t, send("name", "Pat", "email", "pat@example.com", "message", ""), "Write a message")
+	contains(t, send("name", "Bot", "email", "bot@example.com", "message", "Spam", "website", "spam.example"), contactThanks)
+	if got := value[string](a, "SELECT string_agg(name || ' ' || email, ',') FROM contact_messages"); got != "Pat pat@example.com" {
+		t.Errorf("saved %s, want only Pat's message", got)
+	}
+
+	id := value[int64](a, "SELECT id FROM contact_messages")
+	staff, other := a.signup("matt", "America/Chicago"), a.signup("nay", "UTC")
+	if _, err := a.conn.Exec(context.Background(), "UPDATE users SET staff = true WHERE username = 'matt'"); err != nil {
+		t.Fatal(err)
+	}
+	remove := fmt.Sprintf("/messages/%d/delete", id)
+	other.get("/messages", 404)
+	other.post(remove, 404)
+	contains(t, a.browser().get("/messages", 200), "Please log in first.")
+	contains(t, staff.get("/account", 200), `href="/messages"`)
+	contains(t, staff.get("/messages", 200), "Love it &lt;b&gt;!")
+	contains(t, staff.post(remove, 200), "All caught up.")
+}
+
+func TestPublicPages(t *testing.T) {
+	b := newApp(t).browser()
+	contains(t, b.get("/about", 200), "my son")
+	contains(t, b.get("/privacy", 200), "Privacy policy")
+	home := b.get("/", 200)
+	for _, path := range []string{"/about", "/contact", "/privacy"} {
+		contains(t, home, `href="`+path+`"`)
+	}
+}
+
+func TestTeams(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	page := b.post("/players", 200, "name", "Jayson", "teams", " Team A,Team  B,, team a , Team C")
+	for _, team := range []string{"<li>Team A</li>", "<li>Team B</li>", "<li>Team C</li>"} {
+		contains(t, page, team)
+	}
+	teams := func() string { return strings.Join(value[[]string](a, "SELECT teams FROM players"), "|") }
+	if got := teams(); got != "Team A|Team B|Team C" {
+		t.Errorf("stored %s", got)
+	}
+	id := value[int64](a, "SELECT id FROM players")
+	contains(t, b.get(fmt.Sprintf("/players/%d/edit", id), 200), `value="Team A, Team B, Team C"`)
+	b.post(fmt.Sprintf("/players/%d", id), 422, "name", "Jayson", "teams", strings.Repeat("x", 41))
+	b.post(fmt.Sprintf("/players/%d", id), 200, "name", "Jayson", "teams", "")
+	if got := teams(); got != "" {
+		t.Errorf("after clearing stored %s", got)
+	}
+}
+
+func TestUsersCannotTouchEachOthersData(t *testing.T) {
+	a := newApp(t)
+	owner, intruder := a.signup("owner", "UTC"), a.signup("intruder", "UTC")
+	mine := intruder.addPlayer("Mine", true)
+	theirs := owner.addPlayer("Theirs", true)
+	owner.logShots(theirs, "2026-01-05", "10:00", 10, 5, 200)
+	shot := value[int64](a, "SELECT id FROM shot_logs")
+
+	player, entry := fmt.Sprintf("/players/%d", theirs), fmt.Sprintf("/shots/%d", shot)
+	intruder.get(player, 404)
+	intruder.get(player+"/edit", 404)
+	intruder.post(player, 404, "name", "Hacked")
+	intruder.post(player+"/delete", 404)
+	intruder.post(player+"/avatar", 404)
+	intruder.post(player+"/avatar/delete", 404)
+	intruder.get(entry+"/edit", 404)
+	intruder.get(fmt.Sprintf("/shots?player=%d", theirs), 404)
+	intruder.post(entry, 404, "player_id", fmt.Sprint(mine), "date", "2026-01-05", "time", "10:00", "attempts", "99", "makes", "99")
+	intruder.post(entry+"/delete", 404)
+	intruder.logShots(theirs, "2026-01-05", "10:00", 10, 0, 422)
+
+	// Nor can an owner hand an entry to someone else's player.
+	owner.post(entry, 422, "player_id", fmt.Sprint(mine), "date", "2026-01-05", "time", "10:00", "attempts", "10", "makes", "5")
+	if n := value[int](a, "SELECT count(*) FROM shot_logs l JOIN players p ON p.id = l.player_id WHERE p.name = 'Theirs' AND attempts = 10 AND makes = 5"); n != 1 {
+		t.Error("the owner's entry changed")
+	}
+	contains(t, a.browser().get(player, 200), "Please log in first.")
+}
+
+func TestLeaderboards(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC) }
+	matt, nay := a.signup("matt", "UTC"), a.signup("nay", "UTC")
+	volume, sharp := matt.addPlayer("Volume", true), nay.addPlayer("Sharp", true)
+	makesOnly, hidden := nay.addPlayer("MakesOnly", true), nay.addPlayer("Hidden", false)
+	matt.logShots(volume, "2026-06-09", "10:00", 200, 40, 200)
+	nay.logShots(sharp, "2026-06-09", "10:00", 60, 48, 200)
+	nay.logShots(sharp, "2025-12-01", "10:00", 500, 400, 200)
+	nay.logShots(hidden, "2026-06-09", "10:00", 900, 900, 200)
+	nay.post("/shots", 200, "player_id", fmt.Sprint(makesOnly), "date", "2026-06-09", "time", "10:00", "makes", "44")
+
+	names := regexp.MustCompile(`Volume|Sharp|MakesOnly|Hidden`)
+	for path, want := range map[string]string{
+		"/leaderboard":                       "[Sharp MakesOnly Volume]",
+		"/leaderboard?board=taken":           "[Volume Sharp]",
+		"/leaderboard?board=taken&range=all": "[Sharp Volume]",
+	} {
+		page := matt.get(path, 200)
+		if got := fmt.Sprint(names.FindAllString(page, -1)); got != want {
+			t.Errorf("%s ranks %s, want %s", path, got, want)
+		}
+	}
+	visitor := a.browser().get("/leaderboard", 200)
+	if got := fmt.Sprint(names.FindAllString(visitor, -1)); got != "[Sharp MakesOnly Volume]" {
+		t.Errorf("visitors see %s", got)
+	}
+}
+
+func TestDeleteAccountErasesEverything(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	b.logShots(b.addPlayer("Jayson", true), "2026-01-05", "10:00", 10, 5, 200)
+	a.signup("nay", "UTC").addPlayer("Kept", true)
+
+	b.post("/account/delete", 422, "delete_password", "wrong horse")
+	b.post("/account/delete", 200, "delete_password", "correct horse")
+	left := value[string](a, `SELECT concat_ws(',', (SELECT count(*) FROM users), (SELECT count(*) FROM sessions),
+		(SELECT count(*) FROM players), (SELECT count(*) FROM shot_logs))`)
+	if left != "1,1,1,0" {
+		t.Errorf("users,sessions,players,shots left = %s, want 1,1,1,0", left)
+	}
+	contains(t, b.get("/account", 200), "Please log in first.")
+}
+
+// upload posts a file to a photo form.
+func (b *browser) upload(path string, content []byte, status int) string {
+	b.a.t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, _ := form.CreateFormFile("avatar", "me.png")
+	part.Write(content)
+	form.Close()
+	req, _ := http.NewRequest("POST", b.a.url+path, &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	return b.do(req, status)
+}
+
+func testPhoto(t *testing.T) []byte {
+	t.Helper()
+	// Noise, so the file is bigger than ordinary forms may be.
+	m := image.NewRGBA(image.Rect(0, 0, 300, 200))
+	rand.Read(m.Pix)
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, m); err != nil {
+		t.Fatal(err)
+	}
+	return photo.Bytes()
+}
+
+func TestUserPhoto(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	contains(t, b.upload("/account/avatar", []byte("not a photo"), 422), "JPEG, PNG, or WebP image.")
+	src := regexp.MustCompile(`/avatars/users/\d+\?v=\w+`).FindString(b.upload("/account/avatar", testPhoto(t), 200))
+	if src == "" {
+		t.Fatal("the account page does not show the photo")
+	}
+	if _, format, err := image.DecodeConfig(strings.NewReader(b.get(src, 200))); err != nil || format != "jpeg" {
+		t.Errorf("served photo is %q (%v), want a jpeg", format, err)
+	}
+	b.post("/account/avatar/delete", 200)
+	b.get(src, 404)
+}
+
+func TestPlayerPhoto(t *testing.T) {
+	a := newApp(t)
+	b, other := a.signup("matt", "UTC"), a.signup("nay", "UTC")
+	id := b.addPlayer("Jayson", true)
+	player := fmt.Sprintf("/players/%d", id)
+	contains(t, b.upload(player+"/avatar", []byte("not a photo"), 422), "JPEG, PNG, or WebP image.")
+	src := regexp.MustCompile(`/avatars/players/\d+\?v=\w+`).FindString(b.upload(player+"/avatar", testPhoto(t), 200))
+	if src == "" {
+		t.Fatal("the player page does not show the photo")
+	}
+	b.logCounts(id, "", "21", 200)
+	contains(t, other.get("/leaderboard?range=all", 200), src)
+	other.get(src, 200)
+
+	// Visitors see the player but no photos, whether theirs or their owner's.
+	b.upload("/account/avatar", testPhoto(t), 200)
+	board := a.browser().get("/leaderboard?range=all", 200)
+	contains(t, board, "Jayson")
+	if strings.Contains(board, "/avatars/") {
+		t.Error("the public leaderboard links to a photo")
+	}
+	contains(t, a.browser().get(src, 200), "Please log in first.")
+
+	// Saving the profile keeps the photo, and not sharing hides it.
+	contains(t, b.post(player, 200, "name", "Jayson"), src)
+	other.get(src, 404)
+	b.get(src, 200)
+	b.post(player+"/avatar/delete", 200)
+	b.get(src, 404)
+}
+
+func TestCrossSitePostsAreRejected(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	req, _ := http.NewRequest("POST", a.url+"/logout", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	b.do(req, 403)
+	contains(t, b.get("/account", 200), "Delete account")
+}
+
+func TestLoginIsRateLimited(t *testing.T) {
+	a := newApp(t)
+	b := a.browser()
+	for range 10 {
+		b.post("/login", 422, "username", "matt", "password", "guess")
+	}
+	contains(t, b.post("/login", 200, "username", "matt", "password", "guess"), "Too many attempts.")
+}

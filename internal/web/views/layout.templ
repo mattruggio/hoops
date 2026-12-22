@@ -1,0 +1,251 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/store"
+)
+
+templ Layout(p Page) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>
+				if p.Title != "" {
+					{ p.Title } · 
+				}
+				Hoops
+			</title>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="description" content="Every shot counts. Track the shots you put up in the gym and watch the work add up."/>
+			<meta name="theme-color" content="#f6efe3" media="(prefers-color-scheme: light)"/>
+			<meta name="theme-color" content="#17130f" media="(prefers-color-scheme: dark)"/>
+			<meta name="apple-mobile-web-app-title" content="Hoops"/>
+			<link rel="manifest" href="/manifest.webmanifest"/>
+			<link rel="icon" href="/icon.svg" type="image/svg+xml"/>
+			<link rel="apple-touch-icon" href="/icon-180.png"/>
+			<link rel="stylesheet" href={ p.Assets.Stylesheet } data-turbo-track="reload"/>
+			@templ.Raw(`<script type="importmap">` + p.Assets.ImportMap + `</script>`)
+			for _, href := range p.Assets.Preloads {
+				<link rel="modulepreload" href={ href }/>
+			}
+			<script type="module" src={ p.Assets.Entry } data-turbo-track="reload"></script>
+		</head>
+		<body class={ templ.KV("signed-in", p.User != nil) }>
+			<header class="top">
+				<a class="brand" href="/">
+					@icon("ball")
+					Hoops
+				</a>
+				<nav class="nav" aria-label="Main">
+					if p.User != nil {
+						@navLink("/", "Dashboard", "chart", p.Nav == "home")
+						@navLink(newShotPath(p.PlayerID), "Log shots", "plus", p.Nav == "log")
+						@navLink("/leaderboard", "Leaders", "trophy", p.Nav == "leaders")
+						@navLink("/account", "Account", "person", p.Nav == "account")
+					} else {
+						@navLink("/leaderboard", "Leaders", "trophy", p.Nav == "leaders")
+						@navLink("/login", "Log in", "person", p.Nav == "login")
+						@navLink("/signup", "Sign up", "plus", p.Nav == "signup")
+					}
+				</nav>
+			</header>
+			<main>
+				if p.Flash.Notice != "" {
+					<p class="flash" role="status" data-turbo-temporary>{ p.Flash.Notice }</p>
+				}
+				if p.Flash.Alert != "" {
+					<p class="flash alert" role="alert" data-turbo-temporary>{ p.Flash.Alert }</p>
+				}
+				{ children... }
+			</main>
+			<footer class="footer">
+				<a href="/leaderboard">Leaderboard</a>
+				<a href="/about">About</a>
+				<a href="/contact">Contact</a>
+				<a href="/privacy">Privacy</a>
+			</footer>
+		</body>
+	</html>
+}
+
+templ navLink(href, label, iconName string, active bool) {
+	<a
+		href={ templ.SafeURL(href) }
+		class={ "nav-" + iconName }
+		if active {
+			aria-current="page"
+		}
+	>
+		@icon(iconName)
+		<span>{ label }</span>
+	</a>
+}
+
+templ icon(name string) {
+	<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+		switch name {
+			case "ball":
+				<circle cx="12" cy="12" r="9.5"></circle>
+				<path d="M2.5 12h19M12 2.5v19M5.2 5.4c4.3 3.4 4.3 9.8 0 13.2M18.8 5.4c-4.3 3.4-4.3 9.8 0 13.2"></path>
+			case "chart":
+				<path d="M4 20V11M10 20V4M16 20v-6M21 20H2.500"></path>
+			case "plus":
+				<path d="M12 5v14M5 12h14"></path>
+			case "trophy":
+				<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.500c0 3 1.500 4.500 3.800 4.800M16 6h3.500c0 3-1.500 4.500-3.800 4.800M12 14v4M8.500 20h7"></path>
+			case "person":
+				<circle cx="12" cy="8" r="4"></circle>
+				<path d="M4.500 20.500c1-4.200 4-6 7.500-6s6.500 1.800 7.500 6"></path>
+			case "edit":
+				<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"></path>
+		}
+	</svg>
+}
+
+templ Message(title, text string) {
+	<section class="empty">
+		<h1>{ title }</h1>
+		<p>{ text }</p>
+		<a class="button" href="/">Go to the dashboard</a>
+	</section>
+}
+
+// playerBadge is a player's photo, or their number or initial without one.
+templ playerBadge(p store.Player) {
+	if p.AvatarVersion != "" {
+		<img class="jersey" src={ playerPhotoPath(p.ID, p.AvatarVersion) } alt="" loading="lazy"/>
+	} else {
+		<span class="jersey" aria-hidden="true">
+			if p.Number != "" {
+				{ p.Number }
+			} else {
+				{ initial(p.Name) }
+			}
+		</span>
+	}
+}
+
+templ userPhoto(id int64, username, version, class string) {
+	if version != "" {
+		<img class={ "photo", class } src={ fmt.Sprintf("/avatars/users/%d?v=%s", id, version) } alt="" loading="lazy"/>
+	} else {
+		<span class={ "photo", class } aria-hidden="true">{ initial(username) }</span>
+	}
+}
+
+// photoCard uploads to action, and removes the photo at action/delete.
+templ photoCard(action, version, problem string) {
+	<div class="card">
+		<h2>Photo</h2>
+		<form method="post" action={ templ.SafeURL(action) } enctype="multipart/form-data">
+			@field("avatar", "Choose a photo", "JPEG, PNG, or WebP, up to 15 MB.", problem, templ.Attributes{
+				"type": "file", "required": true, "accept": "image/jpeg,image/png,image/webp",
+			})
+			<button class="button">Upload photo</button>
+		</form>
+		if version != "" {
+			<form method="post" action={ templ.SafeURL(action + "/delete") }>
+				<button class="link">Remove photo</button>
+			</form>
+		}
+	</div>
+}
+
+// field is a labeled input. Attributes go straight onto the input.
+templ field(name, label, hint, problem string, attrs templ.Attributes) {
+	<div class="field">
+		<label for={ name }>{ label }</label>
+		<input
+			id={ name }
+			name={ name }
+			if problem != "" {
+				aria-invalid="true"
+			}
+			if problem != "" || hint != "" {
+				aria-describedby={ name + "-note" }
+			}
+			{ attrs... }
+		/>
+		@fieldNote(name, hint, problem)
+	</div>
+}
+
+templ fieldNote(name, hint, problem string) {
+	if problem != "" {
+		<p class="problem" id={ name + "-note" }>{ problem }</p>
+	} else if hint != "" {
+		<p class="hint" id={ name + "-note" }>{ hint }</p>
+	}
+}
+
+templ usernameField(value, problem string) {
+	@field("username", "Username", "Letters, numbers, and single hyphens. Shown on the leaderboard.", problem, templ.Attributes{
+		"value": value, "required": true, "maxlength": fmt.Sprint(UsernameMax), "pattern": UsernamePattern,
+		"title":        "Letters and numbers, with single hyphens between them",
+		"autocomplete": "username", "autocapitalize": "none", "autocorrect": "off", "spellcheck": "false",
+	})
+}
+
+templ zoneField(selected, problem string) {
+	<div class="field">
+		<label for="time_zone">Time zone</label>
+		<select
+			id="time_zone"
+			name="time_zone"
+			required
+			if selected == "" {
+				data-controller="time-zone"
+			}
+			if problem != "" {
+				aria-invalid="true"
+				aria-describedby="time_zone-note"
+			}
+		>
+			if selected == "" {
+				<option value="">Choose one</option>
+			}
+			for _, g := range zoneGroups(selected) {
+				<optgroup label={ g.Name }>
+					for _, z := range g.Zones {
+						<option value={ z } selected?={ z == selected }>{ zoneName(z) }</option>
+					}
+				</optgroup>
+			}
+		</select>
+		@fieldNote("time_zone", "", problem)
+	</div>
+}
+
+templ entries(shots []store.ShotLog, d entryStyle) {
+	<ul class="entries">
+		for _, l := range shots {
+			<li>
+				<a href={ templ.SafeURL(fmt.Sprintf("/shots/%d/edit", l.ID)) }>
+					<span class="entry-main">
+						if d.ShowPlayer {
+							<strong>{ l.PlayerName }</strong>
+							<small>{ day(l.TakenAt, d.Location) } · { clock(l.TakenAt, d.Location) }</small>
+						} else {
+							{ day(l.TakenAt, d.Location) }
+							<small>{ clock(l.TakenAt, d.Location) }</small>
+						}
+					</span>
+					<span class="entry-score">
+						if l.Makes != nil {
+							<span><strong>{ commas(*l.Makes) }</strong> made</span>
+						}
+						if l.Attempts != nil {
+							<span><strong>{ commas(*l.Attempts) }</strong> taken</span>
+						}
+						if p := entryPercent(l); p != "" {
+							<small>{ p }</small>
+						}
+					</span>
+					@icon("edit")
+					<span class="sr-only">Edit</span>
+				</a>
+			</li>
+		}
+	</ul>
+}
