@@ -66,7 +66,7 @@ type AccountForm struct {
 type ShotForm struct {
 	ID                                    int64 // 0 for a new entry
 	PlayerID, Date, Time, Attempts, Makes string
-	Pushups, DribbleMin, DribbleSec, Note string
+	Pushups, WallSitMin, WallSitSec, Note string
 	TimeZone                              string
 	Players                               []store.Player
 	Errors                                Errors
@@ -167,8 +167,8 @@ func extras(l store.ShotLog) []string {
 	if l.Pushups != nil {
 		parts = append(parts, plural(*l.Pushups, "push-up"))
 	}
-	if n := l.DribbleSeconds; n != nil {
-		parts = append(parts, fmt.Sprintf("%d:%02d wall-sit dribbles", *n/60, *n%60))
+	if n := l.WallSitSeconds; n != nil {
+		parts = append(parts, fmt.Sprintf("%d:%02d wall sit", *n/60, *n%60))
 	}
 	return parts
 }

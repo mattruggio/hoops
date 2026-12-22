@@ -74,11 +74,11 @@ func (s *Server) editShot(w http.ResponseWriter, r *http.Request, u *store.User)
 		Attempts: countText(l.Attempts), Makes: countText(l.Makes),
 		Pushups: countText(l.Pushups), Note: l.Note,
 	}
-	if l.DribbleSeconds != nil {
-		if minutes := *l.DribbleSeconds / 60; minutes > 0 {
-			f.DribbleMin = strconv.Itoa(minutes)
+	if l.WallSitSeconds != nil {
+		if minutes := *l.WallSitSeconds / 60; minutes > 0 {
+			f.WallSitMin = strconv.Itoa(minutes)
 		}
-		f.DribbleSec = strconv.Itoa(*l.DribbleSeconds % 60)
+		f.WallSitSec = strconv.Itoa(*l.WallSitSeconds % 60)
 	}
 	s.shotPage(w, r, http.StatusOK, u, f)
 }
@@ -133,8 +133,8 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 		Pushups:  strings.TrimSpace(r.PostFormValue("pushups")),
 		// Browsers send line breaks as two characters but count them as one.
 		Note:       strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("note"), "\r\n", "\n")),
-		DribbleMin: strings.TrimSpace(r.PostFormValue("dribble_min")),
-		DribbleSec: strings.TrimSpace(r.PostFormValue("dribble_sec")),
+		WallSitMin: strings.TrimSpace(r.PostFormValue("wall_sit_min")),
+		WallSitSec: strings.TrimSpace(r.PostFormValue("wall_sit_sec")),
 		Errors:     views.Errors{},
 	}
 	var l store.ShotLog
@@ -163,14 +163,14 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 	if l.Pushups, ok = parseCount(f.Pushups, 0); !ok {
 		f.Errors["pushups"] = "Use a number from 0 to 10,000, or leave it blank."
 	}
-	if l.DribbleSeconds, ok = parseDuration(f.DribbleMin, f.DribbleSec); !ok {
-		f.Errors["dribble"] = "Use whole minutes and seconds, or leave them blank."
+	if l.WallSitSeconds, ok = parseDuration(f.WallSitMin, f.WallSitSec); !ok {
+		f.Errors["wall_sit"] = "Use whole minutes and seconds, or leave them blank."
 	}
 	if l.Note = f.Note; utf8.RuneCountInString(l.Note) > views.NoteMax || !validText(l.Note) {
 		f.Errors["note"] = "Use at most 500 characters."
 	}
 	switch {
-	case f.Attempts+f.Makes+f.Pushups+f.DribbleMin+f.DribbleSec == "":
+	case f.Attempts+f.Makes+f.Pushups+f.WallSitMin+f.WallSitSec == "":
 		f.Errors["attempts"] = "Enter at least one number."
 	case l.Attempts != nil && l.Makes != nil && *l.Makes > *l.Attempts:
 		f.Errors["makes"] = "You can't make more shots than you took."

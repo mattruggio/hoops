@@ -320,9 +320,9 @@ func TestExtras(t *testing.T) {
 		stored, says string
 	}{
 		{[]string{"pushups", "30"}, "null|30|null|", "Logged 30 push-ups for Jayson."},
-		{[]string{"pushups", "0", "dribble_min", "2"}, "null|0|120|", "0 push-ups, 2:00 wall-sit dribbles"},
-		{[]string{"dribble_sec", "90"}, "null|null|90|", "1:30 wall-sit dribbles"},
-		{[]string{"makes", "21", "dribble_min", "1", "dribble_sec", "5", "note", " Left hand\r\n<b>only</b> "}, "21|null|65|Left hand\n<b>only</b>", "Logged 21 made, 1:05 wall-sit dribbles"},
+		{[]string{"pushups", "0", "wall_sit_min", "2"}, "null|0|120|", "0 push-ups, 2:00 wall sit"},
+		{[]string{"wall_sit_sec", "90"}, "null|null|90|", "1:30 wall sit"},
+		{[]string{"makes", "21", "wall_sit_min", "1", "wall_sit_sec", "5", "note", " Left hand\r\n<b>only</b> "}, "21|null|65|Left hand\n<b>only</b>", "Logged 21 made, 1:05 wall sit"},
 	} {
 		page := log(200, tc.fields...)
 		if got := last(); got != tc.stored {
@@ -332,7 +332,7 @@ func TestExtras(t *testing.T) {
 	}
 	page := b.get("/shots", 200)
 	contains(t, page, "&lt;b&gt;only&lt;/b&gt;")
-	contains(t, page, "0 push-ups · 2:00 wall-sit dribbles")
+	contains(t, page, "0 push-ups · 2:00 wall sit")
 	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
 	if got := names(b.get("/leaderboard?board=taken", 200)); got != "[]" {
 		t.Errorf("push-ups put %s on the leaderboard", got)
@@ -341,7 +341,7 @@ func TestExtras(t *testing.T) {
 	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT max(id) FROM shot_logs"))
 	form := b.get(entry+"/edit", 200)
 	contains(t, form, "Left hand")
-	for name, value := range map[string]string{"dribble_min": "1", "dribble_sec": "5"} {
+	for name, value := range map[string]string{"wall_sit_min": "1", "wall_sit_sec": "5"} {
 		if !regexp.MustCompile(`<input name="` + name + `"[^>]* value="` + value + `"`).MatchString(form) {
 			t.Errorf("the edit form does not show %s as %s", name, value)
 		}
@@ -351,7 +351,7 @@ func TestExtras(t *testing.T) {
 	contains(t, log(422, "pushups", "1", "note", strings.Repeat("é", 501)), "at most 500 characters")
 	contains(t, log(422, "note", "Rest day"), "Enter at least one number.")
 	contains(t, log(422, "pushups", "-1"), "Use a number from 0")
-	contains(t, log(422, "dribble_min", "1.5"), "whole minutes and seconds")
+	contains(t, log(422, "wall_sit_min", "1.5"), "whole minutes and seconds")
 }
 
 func TestLoggingIsCelebrated(t *testing.T) {

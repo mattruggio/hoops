@@ -170,18 +170,18 @@ templ ShotEntry(f ShotForm) {
 			<div class="pair extras">
 				@field("pushups", "Push-ups", "", f.Errors["pushups"], smallCount(f.Pushups, "10000", "0"))
 				<fieldset class="field">
-					<legend>Wall-sit dribbles</legend>
+					<legend>Wall sits</legend>
 					<div class="duration">
 						<label>
-							<input name="dribble_min" { smallCount(f.DribbleMin, "10000", "0")... }/>
+							<input name="wall_sit_min" { smallCount(f.WallSitMin, "10000", "0")... }/>
 							min
 						</label>
 						<label>
-							<input name="dribble_sec" { smallCount(f.DribbleSec, "10000", "00")... }/>
+							<input name="wall_sit_sec" { smallCount(f.WallSitSec, "10000", "00")... }/>
 							sec
 						</label>
 					</div>
-					@fieldNote("dribble", "", f.Errors["dribble"])
+					@fieldNote("wall_sit", "", f.Errors["wall_sit"])
 				</fieldset>
 			</div>
 			<div class="pair">

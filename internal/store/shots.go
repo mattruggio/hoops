@@ -15,12 +15,13 @@ type ShotLog struct {
 	Attempts   *int
 	Makes      *int
 	Pushups    *int
-	// DribbleSeconds is time spent dribbling in a wall sit.
-	DribbleSeconds *int
+	// WallSitSeconds is time spent in wall sits. Its column is still called
+	// dribble_seconds, the name it was first added under.
+	WallSitSeconds *int
 	Note           string
 }
 
-const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes, l.pushups, l.dribble_seconds, l.note`
+const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes, l.pushups, l.dribble_seconds AS wall_sit_seconds, l.note`
 
 // AllShots returns every entry of the user's players, for stats.
 func (s *Store) AllShots(ctx context.Context, userID int64) ([]ShotLog, error) {
@@ -55,7 +56,7 @@ func (s *Store) CreateShot(ctx context.Context, userID int64, l ShotLog) error {
 	return s.change(ctx, `
 		INSERT INTO shot_logs (player_id, taken_at, attempts, makes, pushups, dribble_seconds, note)
 		SELECT p.id, $3, $4, $5, $6, $7, $8 FROM players p WHERE p.id = $1 AND p.user_id = $2`,
-		l.PlayerID, userID, l.TakenAt, l.Attempts, l.Makes, l.Pushups, l.DribbleSeconds, l.Note)
+		l.PlayerID, userID, l.TakenAt, l.Attempts, l.Makes, l.Pushups, l.WallSitSeconds, l.Note)
 }
 
 // UpdateShot can also move the entry to another of the user's players.
@@ -65,7 +66,7 @@ func (s *Store) UpdateShot(ctx context.Context, userID int64, l ShotLog) error {
 			pushups = $7, dribble_seconds = $8, note = $9, updated_at = now()
 		FROM players owner, players target
 		WHERE l.id = $1 AND owner.id = l.player_id AND owner.user_id = $2 AND target.id = $3 AND target.user_id = $2`,
-		l.ID, userID, l.PlayerID, l.TakenAt, l.Attempts, l.Makes, l.Pushups, l.DribbleSeconds, l.Note)
+		l.ID, userID, l.PlayerID, l.TakenAt, l.Attempts, l.Makes, l.Pushups, l.WallSitSeconds, l.Note)
 }
 
 func (s *Store) DeleteShot(ctx context.Context, userID, id int64) error {
