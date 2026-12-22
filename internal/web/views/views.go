@@ -79,7 +79,7 @@ type DashboardData struct {
 	Players  []store.Player
 	Player   *store.Player // nil for all players
 	Summary  stats.Summary
-	ByPlayer map[int64]stats.Total
+	ByPlayer map[int64]stats.Totals
 	Recent   []store.ShotLog
 	Goal     *stats.Goal // one player's next milestone, nil without entries
 	Location *time.Location
@@ -93,7 +93,6 @@ type Board struct {
 	Range     stats.Range
 	UserID    int64 // 0 for visitors
 	Following bool  // only players the user follows
-	MinTaken  int   // shots needed to rank
 }
 
 func PlayerPath(id int64) string { return fmt.Sprintf("/players/%d", id) }
@@ -160,10 +159,17 @@ func rangeName(r stats.Range) string {
 	return "30 days"
 }
 
-func percentText(t stats.Total) string { return fmt.Sprintf("%.1f%%", t.Percent()) }
-
-// madeOf writes a total such as "21 / 50".
-func madeOf(t stats.Total) string { return commas(t.Made) + " / " + commas(t.Taken) }
+// Counts says what an entry logged, such as "21 made, 50 taken".
+func Counts(l store.ShotLog) string {
+	var parts []string
+	if l.Makes != nil {
+		parts = append(parts, commas(*l.Makes)+" made")
+	}
+	if l.Attempts != nil {
+		parts = append(parts, commas(*l.Attempts)+" taken")
+	}
+	return strings.Join(parts, ", ")
+}
 
 // Cheer celebrates the best thing about a new entry.
 func Cheer(f stats.Feats) string {
@@ -213,14 +219,6 @@ func newChange(diff float64, text string) change {
 
 func countChange(now, before int) change {
 	return newChange(float64(now-before), commas(max(now-before, before-now)))
-}
-
-func percentChange(now, before stats.Total) change {
-	diff := now.Percent() - before.Percent()
-	if diff > -0.05 && diff < 0.05 {
-		diff = 0
-	}
-	return newChange(diff, fmt.Sprintf("%.1f pts", max(diff, -diff)))
 }
 
 func initial(s string) string {

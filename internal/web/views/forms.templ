@@ -173,9 +173,9 @@ templ ShotEntry(f ShotForm) {
 				</select>
 				@fieldNote("player_id", "", f.Errors["player_id"])
 			</div>
+			<p class="hint">Track shots taken, shots made, or both. Leave blank what you didn't count.</p>
 			@countField("attempts", "Shots taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
 			@countField("makes", "Shots made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
-			<p class="live-percent" aria-live="polite" data-shots-target="percent" hidden></p>
 			<div class="pair">
 				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})
 				@field("time", "Time", "", "", templ.Attributes{"type": "time", "value": f.Time, "required": true})
@@ -197,7 +197,7 @@ templ countField(name, label, value, problem, least string, steps []int) {
 	<div class="count">
 		@field(name, label, "", problem, templ.Attributes{
 			"type": "number", "inputmode": "numeric", "min": least, "max": "10000", "step": "1", "value": value,
-			"autocomplete": "off", "placeholder": "0", "required": true,
+			"autocomplete": "off", "placeholder": "Not logged",
 			"data-shots-target": name, "data-action": "shots#check",
 		})
 		<div class="steps">

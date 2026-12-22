@@ -1,5 +1,8 @@
 // Package stats turns shot entries into the dashboard's numbers. Days are
 // calendar days in the time zone of the "now" each function is given.
+//
+// Shots made and shots taken are tracked separately, since an entry may leave
+// either blank. Blank means unknown, so it is never counted as zero.
 package stats
 
 import (
@@ -90,155 +93,187 @@ func (u Unit) Window() int {
 	return 7
 }
 
-// Total adds up entries. Every entry has at least one shot taken, so none
-// taken means no entries.
-type Total struct {
-	Taken, Made int
+// Count is a sum of numbers that may have been left blank. Logged is false
+// if all of them were.
+type Count struct {
+	N      int
+	Logged bool
 }
 
-// Percent is the field goal percentage, 0 without shots.
-func (t Total) Percent() float64 {
-	if t.Taken == 0 {
-		return 0
+func (c Count) plus(o Count) Count { return Count{c.N + o.N, c.Logged || o.Logged} }
+
+func countOf(n *int) Count {
+	if n == nil {
+		return Count{}
 	}
-	return 100 * float64(t.Made) / float64(t.Taken)
+	return Count{*n, true}
 }
 
-func (t Total) plus(o Total) Total { return Total{t.Taken + o.Taken, t.Made + o.Made} }
+// Totals adds up entries. The zero value means there were none.
+type Totals struct {
+	Active      bool // has any entries
+	Made, Taken Count
+}
 
-func totalOf(l store.ShotLog) Total { return Total{Taken: l.Attempts, Made: l.Makes} }
+func (t Totals) plus(o Totals) Totals {
+	return Totals{t.Active || o.Active, t.Made.plus(o.Made), t.Taken.plus(o.Taken)}
+}
+
+func totalsOf(l store.ShotLog) Totals {
+	return Totals{Active: true, Made: countOf(l.Makes), Taken: countOf(l.Attempts)}
+}
 
 // Bucket is one bar of a chart.
 type Bucket struct {
 	Day time.Time // first calendar day, as midnight UTC
-	Total
-	// Trend sums the last Window units through this one, and TrendUnits is
-	// how many of those the player had started tracking by.
-	Trend      Total
-	TrendUnits int
+	Count
+	Active   bool    // has entries, even if all left this number blank
+	Trend    float64 // average per unit over the last Window units
+	HasTrend bool
 }
 
-// Best is a record for one day.
-type Best struct {
-	N   int
-	Day time.Time
-}
-
-func (b *Best) update(n int, day time.Time) {
-	if n > b.N || n == b.N && day.After(b.Day) {
-		*b = Best{n, day}
-	}
+// Series is everything about shots made, or about shots taken.
+type Series struct {
+	Count
+	Previous Count // the period just before
+	PerDay   int   // average over days that logged it
+	Best     int
+	BestDay  time.Time
+	Buckets  []Bucket
 }
 
 type Summary struct {
-	Range               Range
-	Unit                Unit
-	Buckets             []Bucket
-	Total               Total
-	Previous            Total // the period just before
-	ActiveDays          int
-	BestMade, BestTaken Best
-	Streak              int // days in a row with shots, through today or yesterday
+	Range       Range
+	Unit        Unit
+	Made, Taken Series
+	ActiveDays  int
+	Streak      int // days in a row with entries, through today or yesterday
 }
 
-// PerDay averages a total over the days with shots.
-func (s Summary) PerDay(n int) int {
-	if s.ActiveDays == 0 {
-		return 0
-	}
-	return (n + s.ActiveDays/2) / s.ActiveDays
+// history is entries grouped by day and by chart unit.
+type history struct {
+	days, units  map[time.Time]Totals
+	unit         Unit
+	before       time.Time // start of the comparison period
+	start, today time.Time
 }
 
 // Summarize needs the whole history: trends and comparisons look back past
 // the start of the range.
 func Summarize(shots []store.ShotLog, r Range, now time.Time) Summary {
-	today := calendarDay(now)
-	days := byDay(shots, now)
-	first := today
-	for d := range days {
+	h := history{days: map[time.Time]Totals{}, units: map[time.Time]Totals{}, unit: ByDay, today: calendarDay(now)}
+	first := h.today
+	for _, l := range shots {
+		d := calendarDay(l.TakenAt.In(now.Location()))
+		h.days[d] = h.days[d].plus(totalsOf(l))
 		if d.Before(first) {
 			first = d
 		}
 	}
-
-	sum := Summary{Range: r, Unit: ByDay, Streak: streak(days, today)}
-	start := today.AddDate(0, 0, 1-r.Days())
-	before := start.AddDate(0, 0, -r.Days())
+	h.start = h.today.AddDate(0, 0, 1-r.Days())
+	h.before = h.start.AddDate(0, 0, -r.Days())
 	if r == AllTime {
-		start = first
-		if week := today.AddDate(0, 0, -6); start.After(week) {
-			start = week
+		h.start = first
+		if week := h.today.AddDate(0, 0, -6); h.start.After(week) {
+			h.start = week
 		}
-		before = start
-		switch n := int(today.Sub(start).Hours() / 24); {
+		h.before = h.start
+		switch n := int(h.today.Sub(h.start).Hours() / 24); {
 		case n > 730:
-			sum.Unit = ByMonth
+			h.unit = ByMonth
 		case n > 92:
-			sum.Unit = ByWeek
+			h.unit = ByWeek
 		}
 	}
 
-	units := map[time.Time]Total{}
-	for d, t := range days {
-		u := sum.Unit.start(d)
-		units[u] = units[u].plus(t)
-		switch {
-		case d.After(today) || d.Before(before):
-		case d.Before(start):
-			sum.Previous = sum.Previous.plus(t)
-		default:
-			sum.Total = sum.Total.plus(t)
+	sum := Summary{Range: r, Unit: h.unit, Streak: h.streak()}
+	for d, t := range h.days {
+		u := h.unit.start(d)
+		h.units[u] = h.units[u].plus(t)
+		if h.inRange(d) {
 			sum.ActiveDays++
-			sum.BestMade.update(t.Made, d)
-			sum.BestTaken.update(t.Taken, d)
 		}
 	}
-
-	firstUnit := sum.Unit.start(first)
-	for d := sum.Unit.start(start); !d.After(today); d = sum.Unit.add(d, 1) {
-		b := Bucket{Day: d, Total: units[d]}
-		for i := range sum.Unit.Window() {
-			if u := sum.Unit.add(d, -i); !u.Before(firstUnit) {
-				b.Trend = b.Trend.plus(units[u])
-				b.TrendUnits++
-			}
-		}
-		sum.Buckets = append(sum.Buckets, b)
-	}
+	sum.Made = h.series(func(t Totals) Count { return t.Made })
+	sum.Taken = h.series(func(t Totals) Count { return t.Taken })
 	return sum
 }
 
-// ByPlayer totals each player's entries in the range.
-func ByPlayer(shots []store.ShotLog, r Range, now time.Time) map[int64]Total {
-	since := r.Since(now)
-	totals := map[int64]Total{}
-	for _, l := range shots {
-		if !l.TakenAt.Before(since) {
-			totals[l.PlayerID] = totals[l.PlayerID].plus(totalOf(l))
+func (h history) inRange(d time.Time) bool    { return !d.Before(h.start) && !d.After(h.today) }
+func (h history) inPrevious(d time.Time) bool { return !d.Before(h.before) && d.Before(h.start) }
+
+func (h history) series(pick func(Totals) Count) Series {
+	var s Series
+	days := 0
+	first := h.today
+	for d, t := range h.days {
+		c := pick(t)
+		if !c.Logged {
+			continue
+		}
+		if d.Before(first) {
+			first = d
+		}
+		switch {
+		case h.inRange(d):
+			s.Count = s.Count.plus(c)
+			if days == 0 || c.N > s.Best || c.N == s.Best && d.After(s.BestDay) {
+				s.Best, s.BestDay = c.N, d
+			}
+			days++
+		case h.inPrevious(d):
+			s.Previous = s.Previous.plus(c)
 		}
 	}
-	return totals
-}
-
-func byDay(shots []store.ShotLog, now time.Time) map[time.Time]Total {
-	days := map[time.Time]Total{}
-	for _, l := range shots {
-		d := calendarDay(l.TakenAt.In(now.Location()))
-		days[d] = days[d].plus(totalOf(l))
+	if days > 0 {
+		s.PerDay = (s.N + days/2) / days
 	}
-	return days
+
+	firstUnit := h.unit.start(first)
+	for d := h.unit.start(h.start); !d.After(h.today); d = h.unit.add(d, 1) {
+		b := Bucket{Day: d, Count: pick(h.units[d]), Active: h.units[d].Active}
+		sum, n := 0, 0
+		for i := range h.unit.Window() {
+			u := h.unit.add(d, -i)
+			t := h.units[u]
+			// Days before tracking began and days left blank are unknown.
+			// A day without entries is a day off, which counts as zero.
+			if u.Before(firstUnit) || t.Active && !pick(t).Logged {
+				continue
+			}
+			sum += pick(t).N
+			n++
+		}
+		if n > 0 {
+			b.Trend, b.HasTrend = float64(sum)/float64(n), true
+		}
+		s.Buckets = append(s.Buckets, b)
+	}
+	return s
 }
 
-func streak(days map[time.Time]Total, today time.Time) int {
-	d := today
-	if days[d].Taken == 0 {
+func (h history) streak() int {
+	d := h.today
+	if !h.days[d].Active {
 		d = d.AddDate(0, 0, -1)
 	}
 	n := 0
-	for ; days[d].Taken > 0; d = d.AddDate(0, 0, -1) {
+	for ; h.days[d].Active; d = d.AddDate(0, 0, -1) {
 		n++
 	}
 	return n
+}
+
+// ByPlayer totals each player's entries in the range.
+func ByPlayer(shots []store.ShotLog, r Range, now time.Time) map[int64]Totals {
+	since := r.Since(now)
+	totals := map[int64]Totals{}
+	for _, l := range shots {
+		if !l.TakenAt.Before(since) {
+			totals[l.PlayerID] = totals[l.PlayerID].plus(totalsOf(l))
+		}
+	}
+	return totals
 }
 
 // calendarDay is t's date as midnight UTC. UTC has no clock changes, so

@@ -1,6 +1,6 @@
 # Hoops
 
-Track every shot. Create players, log how many shots they took and made, and watch the trends. A mobile-first web app: one Go binary that renders pages on the server, with Turbo and a few Stimulus controllers on top, backed by Postgres.
+Track every shot. Create players, log how many shots they took, made, or both, and watch the trends. A mobile-first web app: one Go binary that renders pages on the server, with Turbo and a few Stimulus controllers on top, backed by Postgres.
 
 ## Develop
 
@@ -35,7 +35,8 @@ Rules worth knowing:
 - **Following:** everyone always follows their own players. A follow is kept but hidden while a player is unshared.
 - **Contact messages** are saved, not emailed. Staff read them at `/messages`, linked from their account page. To make someone staff: `UPDATE users SET staff = true WHERE lower(username) = 'their-name';`
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
-- **The leaderboard** is public and lists every player whose "Share stats" box is checked (the default). Visitors who are not logged in do not get photos, since many players are kids, and `robots.txt` keeps search engines off the page. It ranks shots made, shots taken, or FG%, which takes at least 50 shots.
+- **The leaderboard** is public and lists every player whose "Share stats" box is checked (the default). Visitors who are not logged in do not get photos, since many players are kids, and `robots.txt` keeps search engines off the page. There is one for shots made and one for shots taken.
+- **Reps, not perfection:** the app never shows a shooting percentage. Shots taken and shots made are each optional, and an entry needs only one. A blank is stored as NULL, "not logged", never as 0.
 
 ## Deploy
 

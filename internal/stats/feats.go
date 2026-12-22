@@ -6,6 +6,14 @@ import (
 	"github.com/mattruggio/hoops/internal/store"
 )
 
+// Kind is one of the two numbers people log.
+type Kind string
+
+const (
+	Made  Kind = "made"
+	Taken Kind = "taken"
+)
+
 var milestones = []int{100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000}
 
 // nextMilestone is the first one above n. Past the list they come every
@@ -29,26 +37,24 @@ func reached(before, after int) int {
 	return highest
 }
 
-// Goal is a player's next milestone for shots made, ever.
+// Goal is a player's next all-time milestone.
 type Goal struct {
-	Made, Target int
+	Kind   Kind
+	N      int
+	Target int
 }
 
-// NextGoal is nil before the first entry.
-func NextGoal(allTime Total) *Goal {
-	if allTime.Taken == 0 {
-		return nil
+// NextGoal follows shots made, or shots taken for players who only log
+// those. It returns nil before the first entry.
+func NextGoal(allTime Totals) *Goal {
+	switch {
+	case allTime.Made.Logged:
+		return &Goal{Made, allTime.Made.N, nextMilestone(allTime.Made.N)}
+	case allTime.Taken.Logged:
+		return &Goal{Taken, allTime.Taken.N, nextMilestone(allTime.Taken.N)}
 	}
-	return &Goal{allTime.Made, nextMilestone(allTime.Made)}
+	return nil
 }
-
-// Kind is which number a feat is about.
-type Kind string
-
-const (
-	Made  Kind = "made"
-	Taken Kind = "taken"
-)
 
 // Feats is what a new entry achieved. Zero values mean it did not.
 type Feats struct {
@@ -63,29 +69,52 @@ type Feats struct {
 // history, which includes it.
 func FeatsOf(shots []store.ShotLog, added store.ShotLog, now time.Time) Feats {
 	f := Feats{First: len(shots) == 1}
-	days := byDay(shots, now)
+	h := history{days: map[time.Time]Totals{}, today: calendarDay(now)}
 	day := calendarDay(added.TakenAt.In(now.Location()))
-	entry := totalOf(added)
-	if today := calendarDay(now); day.Equal(today) && days[day] == entry {
-		f.Streak = streak(days, today)
-	}
-
-	var all, best Total
-	for d, t := range days {
-		all = all.plus(t)
-		if !d.Equal(day) {
-			best = Total{Taken: max(best.Taken, t.Taken), Made: max(best.Made, t.Made)}
+	var all Totals
+	sameDay := 0
+	for _, l := range shots {
+		d := calendarDay(l.TakenAt.In(now.Location()))
+		h.days[d] = h.days[d].plus(totalsOf(l))
+		all = all.plus(totalsOf(l))
+		if d.Equal(day) {
+			sameDay++
 		}
 	}
-	otherDays := len(days) > 1
-	if m := reached(all.Made-entry.Made, all.Made); m > 0 {
-		f.Milestone, f.Kind = m, Made
-	} else if m := reached(all.Taken-entry.Taken, all.Taken); m > 0 {
-		f.Milestone, f.Kind = m, Taken
-	} else if n := days[day].Made; otherDays && n > best.Made {
-		f.BestDay, f.Kind = n, Made
-	} else if n := days[day].Taken; otherDays && n > best.Taken {
-		f.BestDay, f.Kind = n, Taken
+	if day.Equal(h.today) && sameDay == 1 {
+		f.Streak = h.streak()
+	}
+
+	kinds := []struct {
+		kind Kind
+		pick func(Totals) Count
+	}{
+		{Made, func(t Totals) Count { return t.Made }},
+		{Taken, func(t Totals) Count { return t.Taken }},
+	}
+	for _, k := range kinds {
+		n := k.pick(totalsOf(added))
+		if total := k.pick(all).N; n.Logged {
+			if f.Milestone = reached(total-n.N, total); f.Milestone > 0 {
+				f.Kind = k.kind
+				return f
+			}
+		}
+	}
+	for _, k := range kinds {
+		if !k.pick(totalsOf(added)).Logged {
+			continue
+		}
+		best, others := 0, false
+		for d, t := range h.days {
+			if c := k.pick(t); c.Logged && !d.Equal(day) {
+				best, others = max(best, c.N), true
+			}
+		}
+		if n := k.pick(h.days[day]).N; others && n > best {
+			f.BestDay, f.Kind = n, k.kind
+			return f
+		}
 	}
 	return f
 }

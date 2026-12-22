@@ -110,9 +110,11 @@ templ roster(d DashboardData) {
 							}
 						</span>
 						<span class="entry-score">
-							<strong>{ madeOf(d.ByPlayer[p.ID]) }</strong>
-							if t := d.ByPlayer[p.ID]; t.Taken > 0 {
-								<small>{ percentText(t) }</small>
+							if t := d.ByPlayer[p.ID].Made; t.Logged {
+								<span><strong>{ commas(t.N) }</strong> made</span>
+							}
+							if t := d.ByPlayer[p.ID].Taken; t.Logged {
+								<span><strong>{ commas(t.N) }</strong> taken</span>
 							}
 						</span>
 					</a>
@@ -168,9 +170,8 @@ templ Leaderboard(b Board) {
 		</nav>
 	}
 	<nav class="segments" aria-label="Rank by">
-		@segment(b.path(store.Made, b.Range, b.Following), "Made", b.Board == store.Made)
-		@segment(b.path(store.Taken, b.Range, b.Following), "Taken", b.Board == store.Taken)
-		@segment(b.path(store.Percent, b.Range, b.Following), "FG%", b.Board == store.Percent)
+		@segment(b.path(store.Made, b.Range, b.Following), "Shots made", b.Board == store.Made)
+		@segment(b.path(store.Taken, b.Range, b.Following), "Shots taken", b.Board == store.Taken)
 	</nav>
 	<nav class="segments" aria-label="Date range">
 		for _, r := range stats.Ranges {
@@ -203,16 +204,13 @@ templ Leaderboard(b Board) {
 								</strong>
 								<small>{ l.Username }</small>
 							</span>
-							@leaderScore(b.Board, stats.Total{Taken: l.Taken, Made: l.Made})
+							<strong class="entry-score">{ commas(l.Shots) }</strong>
 						</a>
 					</li>
 				}
 			</ol>
 		}
 	</section>
-	if b.Board == store.Percent {
-		<p class="hint">Takes at least { fmt.Sprint(b.MinTaken) } shots in this range to rank by percentage.</p>
-	}
 	if b.UserID == 0 {
 		<section class="closer">
 			<h2>Think you can top that?</h2>
@@ -224,21 +222,4 @@ templ Leaderboard(b Board) {
 	} else {
 		<p class="hint">This page is public. Players show up here unless sharing is turned off on their profile.</p>
 	}
-}
-
-// leaderScore leads with what the board ranks and backs it up with the rest.
-templ leaderScore(board store.LeaderBoard, t stats.Total) {
-	<span class="entry-score">
-		switch board {
-			case store.Percent:
-				<strong>{ percentText(t) }</strong>
-				<small>{ madeOf(t) }</small>
-			case store.Taken:
-				<strong>{ commas(t.Taken) }</strong>
-				<small>{ percentText(t) }</small>
-			default:
-				<strong>{ commas(t.Made) }</strong>
-				<small>{ percentText(t) }</small>
-		}
-	</span>
 }

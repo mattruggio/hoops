@@ -595,7 +595,7 @@ func ShotEntry(f ShotForm) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "</div><p class=\"hint\">Track shots taken, shots made, or both. Leave blank what you didn't count.</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -607,7 +607,7 @@ func ShotEntry(f ShotForm) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<p class=\"live-percent\" aria-live=\"polite\" data-shots-target=\"percent\" hidden></p><div class=\"pair\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div class=\"pair\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -688,7 +688,7 @@ func countField(name, label, value, problem, least string, steps []int) templ.Co
 		}
 		templ_7745c5c3_Err = field(name, label, "", problem, templ.Attributes{
 			"type": "number", "inputmode": "numeric", "min": least, "max": "10000", "step": "1", "value": value,
-			"autocomplete": "off", "placeholder": "0", "required": true,
+			"autocomplete": "off", "placeholder": "Not logged",
 			"data-shots-target": name, "data-action": "shots#check",
 		}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {

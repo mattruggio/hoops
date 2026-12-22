@@ -81,46 +81,41 @@ type Leader struct {
 	Username          string
 	UserAvatarVersion string
 	AvatarVersion     string // the player's own photo
-	Taken             int
-	Made              int
+	Shots             int    // made or taken, whichever the board ranks
 }
 
-// LeaderBoard is what a leaderboard ranks players by.
+// LeaderBoard is which number a leaderboard ranks.
 type LeaderBoard string
 
 const (
-	Made    LeaderBoard = "made"
-	Taken   LeaderBoard = "taken"
-	Percent LeaderBoard = "pct"
+	Made  LeaderBoard = "made"
+	Taken LeaderBoard = "taken"
 )
-
-var leaderOrder = map[LeaderBoard]string{
-	Made:    "made DESC, taken",
-	Taken:   "taken DESC, made DESC",
-	Percent: "sum(l.makes)::numeric / sum(l.attempts) DESC, taken DESC",
-}
 
 // LeaderFilter narrows a leaderboard down.
 type LeaderFilter struct {
 	Since      time.Time // the zero time means ever
-	MinTaken   int
-	FollowedBy int64 // a user's id, or 0 for every shared player
+	FollowedBy int64     // a user's id, or 0 for every shared player
 	Limit      int
 }
 
 // Leaders ranks shared players. Filtered to a user's follows, it includes
 // their own players even if unshared, since only they see it.
 func (s *Store) Leaders(ctx context.Context, board LeaderBoard, f LeaderFilter) ([]Leader, error) {
+	column := "l.makes"
+	if board == Taken {
+		column = "l.attempts"
+	}
 	return many[Leader](ctx, s, `
 		SELECT p.id AS player_id, p.name, p.number, u.id AS user_id, u.username,
 			u.avatar_version AS user_avatar_version, p.avatar_version,
-			sum(l.attempts) AS taken, sum(l.makes) AS made
+			sum(`+column+`) AS shots
 		FROM shot_logs l
 		JOIN players p ON p.id = l.player_id
 		JOIN users u ON u.id = p.user_id
 		WHERE l.taken_at >= $2 AND CASE WHEN $1::bigint = 0 THEN p.shared ELSE `+followed+` END
 		GROUP BY p.id, u.id
-		HAVING sum(l.attempts) >= $3
-		ORDER BY `+leaderOrder[board]+`, p.id
-		LIMIT $4`, f.FollowedBy, f.Since, f.MinTaken, f.Limit)
+		HAVING sum(`+column+`) > 0
+		ORDER BY shots DESC, p.id
+		LIMIT $3`, f.FollowedBy, f.Since, f.Limit)
 }

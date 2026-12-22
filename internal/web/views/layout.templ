@@ -2,7 +2,6 @@ package views
 
 import (
 	"fmt"
-	"github.com/mattruggio/hoops/internal/stats"
 	"github.com/mattruggio/hoops/internal/store"
 )
 
@@ -238,8 +237,12 @@ templ entries(shots []store.ShotLog, d entryStyle) {
 						}
 					</span>
 					<span class="entry-score">
-						<strong>{ madeOf(stats.Total{Taken: l.Attempts, Made: l.Makes}) }</strong>
-						<small>{ percentText(stats.Total{Taken: l.Attempts, Made: l.Makes}) }</small>
+						if l.Makes != nil {
+							<span><strong>{ commas(*l.Makes) }</strong> made</span>
+						}
+						if l.Attempts != nil {
+							<span><strong>{ commas(*l.Attempts) }</strong> taken</span>
+						}
 					</span>
 					@icon("edit")
 					<span class="sr-only">Edit</span>

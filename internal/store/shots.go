@@ -5,14 +5,15 @@ import (
 	"time"
 )
 
-// ShotLog is one entry: shots a player took in one go.
+// ShotLog is one entry: shots a player took in one go. Attempts and Makes are
+// nil when not logged, but never both.
 type ShotLog struct {
 	ID         int64
 	PlayerID   int64
 	PlayerName string
 	TakenAt    time.Time
-	Attempts   int
-	Makes      int
+	Attempts   *int
+	Makes      *int
 }
 
 const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes`

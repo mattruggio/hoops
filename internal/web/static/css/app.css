@@ -10,7 +10,6 @@
   --accent: #bf4413;
   --on-accent: #fff;
   --taken: #a8794a;
-  --percent: #d9a441;
   --trend: #1f6f78;
   --good: #2b6e3f;
   --bad: #b3261e;
@@ -27,7 +26,6 @@
     --accent: #ff8a4c;
     --on-accent: #23120a;
     --taken: #c39a6b;
-    --percent: #e0b45c;
     --trend: #6fd0da;
     --good: #7fd09a;
     --bad: #ff8f85;
@@ -493,6 +491,11 @@ form.card,
   font-weight: 700;
 }
 
+.count input::placeholder {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
 .steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -510,14 +513,6 @@ form.card,
   font-weight: 700;
   touch-action: manipulation;
   cursor: pointer;
-}
-
-.live-percent {
-  color: var(--accent);
-  font-size: 2rem;
-  font-weight: 800;
-  line-height: 1;
-  text-align: center;
 }
 
 form.danger {
@@ -906,10 +901,6 @@ progress::-moz-progress-bar {
   fill: var(--taken);
 }
 
-.percent .bar {
-  fill: var(--percent);
-}
-
 .plot .trend {
   stroke: var(--trend);
   stroke-width: 3;
@@ -1023,6 +1014,10 @@ progress::-moz-progress-bar {
   }
 
   .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tiles:has(> :nth-child(5)) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 

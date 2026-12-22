@@ -8,27 +8,19 @@ import (
 	"github.com/mattruggio/hoops/internal/web/views"
 )
 
-const (
-	leaderLimit = 100
-	// minPercentTaken keeps a lucky 1 for 1 off the top of the percentage
-	// board.
-	minPercentTaken = 50
-)
+const leaderLimit = 100
 
 // leaderboard is public. Visitors get UTC days and no photos: many players
 // are kids, so their pictures are only for people with an account.
 func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	b := views.Board{Board: store.Made, Range: stats.ParseRange(q.Get("range")), MinTaken: 1}
-	switch board := store.LeaderBoard(q.Get("board")); board {
-	case store.Taken:
-		b.Board = board
-	case store.Percent:
-		b.Board, b.MinTaken = board, minPercentTaken
+	b := views.Board{Board: store.Made, Range: stats.ParseRange(q.Get("range"))}
+	if q.Get("board") == string(store.Taken) {
+		b.Board = store.Taken
 	}
 	now := s.now().UTC()
 	u := currentUser(r)
-	f := store.LeaderFilter{MinTaken: b.MinTaken, Limit: leaderLimit}
+	f := store.LeaderFilter{Limit: leaderLimit}
 	if u != nil {
 		b.UserID, now = u.ID, now.In(u.Location())
 		if q.Get("who") == "following" {
