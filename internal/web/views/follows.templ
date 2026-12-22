@@ -1,0 +1,284 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/stats"
+	"github.com/mattruggio/hoops/internal/store"
+)
+
+// PlayersData is the page for finding, following, and approving.
+type PlayersData struct {
+	Query    string
+	TooShort bool
+	Results  []store.PlayerCard // for a query, grouped by owner
+	Requests []store.Follower   // without one: waiting for this user's answer
+	Follows  []store.PlayerCard // without one: approved or asked for
+	UserID   int64
+	Path     string // this page, to come back to
+}
+
+func (d PlayersData) follows(status store.FollowStatus) []store.PlayerCard {
+	var players []store.PlayerCard
+	for _, p := range d.Follows {
+		if p.Follow == status {
+			players = append(players, p)
+		}
+	}
+	return players
+}
+
+templ Players(d PlayersData) {
+	<div class="heading">
+		<h1>Players</h1>
+		<a class="button quiet" href="/players/new">Add player</a>
+	</div>
+	if len(d.Requests) > 0 {
+		<section class="card">
+			<h2>Follow requests</h2>
+			<p class="hint">Approve only people you know. They'll see this player's charts, totals, and badges.</p>
+			<ul class="entries">
+				for _, f := range d.Requests {
+					<li class="follower">
+						<span class="entry-main"><strong>{ f.Username }</strong> <small>wants to follow { f.PlayerName }</small></span>
+						@followerAnswers(f, d.Path)
+					</li>
+				}
+			</ul>
+		</section>
+	}
+	<form class="search" action="/players" role="search">
+		<input type="search" name="q" value={ d.Query } required minlength="2" maxlength="60" placeholder="Player or username" aria-label="Find a player to follow" autocomplete="off" autocapitalize="none" spellcheck="false"/>
+		<button class="button">Search</button>
+	</form>
+	if d.Query != "" {
+		<div class="heading">
+			<h2>Results for "{ d.Query }"</h2>
+			<a href="/players">Clear</a>
+		</div>
+		if d.TooShort {
+			<p class="hint">Type at least two letters.</p>
+		} else if len(d.Results) == 0 {
+			<p class="hint">No players found. Try their owner's username.</p>
+		}
+		for i, p := range d.Results {
+			if i == 0 || d.Results[i-1].UserID != p.UserID {
+				<section class="card">
+					<h2>{ p.Username }</h2>
+					<ul class="entries">
+						for _, own := range d.Results[i:] {
+							if own.UserID == p.UserID {
+								@playerRow(own, d.UserID, d.Path)
+							}
+						}
+					</ul>
+				</section>
+			}
+		}
+	} else {
+		<section class="card">
+			<h2>Following</h2>
+			if approved := d.follows(store.Approved); len(approved) > 0 {
+				<ul class="entries">
+					for _, p := range approved {
+						@playerRow(p, d.UserID, d.Path)
+					}
+				</ul>
+			} else {
+				<p class="hint">Nobody yet. Search for a player, then ask to follow them. Once you're approved, they join your leaderboard.</p>
+			}
+		</section>
+		if requested := d.follows(store.Requested); len(requested) > 0 {
+			<section class="card">
+				<h2>Waiting for approval</h2>
+				<ul class="entries">
+					for _, p := range requested {
+						@playerRow(p, d.UserID, d.Path)
+					}
+				</ul>
+			</section>
+		}
+	}
+}
+
+// playerRow is a preview of a player. It links to their progress only for
+// people who may see it.
+templ playerRow(p store.PlayerCard, userID int64, back string) {
+	<li>
+		if p.UserID == userID || p.Follow == store.Approved {
+			<a href={ templ.SafeURL(PlayerPath(p.ID)) }>
+				@playerPreview(p)
+			</a>
+		} else {
+			<div class="preview">
+				@playerPreview(p)
+			</div>
+		}
+		if p.UserID == userID {
+			<small>Your player</small>
+		} else {
+			@followButton(p, back)
+		}
+	</li>
+}
+
+templ playerPreview(p store.PlayerCard) {
+	@playerBadge(cardPlayer(p))
+	<span class="entry-main">
+		<strong>{ p.Name }</strong>
+		<small>{ p.Username }</small>
+	</span>
+}
+
+templ followButton(p store.PlayerCard, back string) {
+	switch p.Follow {
+		case store.Approved:
+			<form method="post" action={ templ.SafeURL(PlayerPath(p.ID) + "/unfollow") } data-turbo-confirm={ "Unfollow " + p.Name + "? To follow them again you'd need a new approval." }>
+				@backField(back)
+				<button class="button quiet" aria-label={ "Unfollow " + p.Name }>Unfollow</button>
+			</form>
+		case store.Requested:
+			<form method="post" action={ templ.SafeURL(PlayerPath(p.ID) + "/unfollow") }>
+				@backField(back)
+				<button class="button quiet" aria-label={ "Cancel request to follow " + p.Name }>Cancel request</button>
+			</form>
+		default:
+			<form method="post" action={ templ.SafeURL(PlayerPath(p.ID) + "/follow") }>
+				@backField(back)
+				<button class="button" aria-label={ "Ask to follow " + p.Name }>Follow</button>
+			</form>
+	}
+}
+
+templ backField(path string) {
+	<input type="hidden" name="back" value={ path }/>
+}
+
+// followerAnswers approves or declines a request, or removes a follower.
+templ followerAnswers(f store.Follower, back string) {
+	if f.Approved {
+		<form method="post" action={ templ.SafeURL(followerPath(f) + "/delete") } data-turbo-confirm={ fmt.Sprintf("Stop %s from seeing %s?", f.Username, f.PlayerName) }>
+			@backField(back)
+			<button class="link danger" aria-label={ "Remove " + f.Username }>Remove</button>
+		</form>
+	} else {
+		<form method="post" action={ templ.SafeURL(followerPath(f) + "/delete") }>
+			@backField(back)
+			<button class="button quiet" aria-label={ "Decline " + f.Username }>Decline</button>
+		</form>
+		<form method="post" action={ templ.SafeURL(followerPath(f) + "/approve") }>
+			@backField(back)
+			<button class="button" aria-label={ "Approve " + f.Username }>Approve</button>
+		</form>
+	}
+}
+
+func followerPath(f store.Follower) string {
+	return fmt.Sprintf("%s/followers/%d", PlayerPath(f.PlayerID), f.UserID)
+}
+
+// followersCard is who follows one player, for their owner.
+templ followersCard(p store.Player, followers []store.Follower) {
+	<section class="card" id="followers">
+		<h2>Followers</h2>
+		if len(followers) == 0 {
+			<p class="hint">Nobody follows this player. People can find them by name or by your username, but only the ones you approve see any progress.</p>
+		} else {
+			<ul class="entries">
+				for _, f := range followers {
+					<li class="follower">
+						<span class="entry-main">
+							<strong>{ f.Username }</strong>
+							if !f.Approved {
+								<small>wants to follow</small>
+							}
+						</span>
+						@followerAnswers(f, PlayerPath(p.ID)+"/edit")
+					</li>
+				}
+			</ul>
+		}
+	</section>
+}
+
+func cardPlayer(p store.PlayerCard) store.Player {
+	return store.Player{ID: p.ID, Name: p.Name, Number: p.Number, AvatarVersion: p.AvatarVersion}
+}
+
+// ProfileData is someone else's player, as their followers see them.
+type ProfileData struct {
+	Player  store.PlayerCard
+	Summary stats.Summary
+	Goal    *stats.Goal // nil without entries
+	Badges  []stats.BadgeFamily
+}
+
+// Profile shows a player's progress to an approved follower. Their entries
+// and teams stay with the owner: when and where a kid practices is nobody
+// else's business.
+templ Profile(d ProfileData) {
+	<div class="heading">
+		@playerBadge(cardPlayer(d.Player))
+		<div>
+			<h1>{ d.Player.Name }</h1>
+			<span class="subtle">{ d.Player.Username }</span>
+		</div>
+		@followButton(d.Player, "/players")
+	</div>
+	@progress(PlayerPath(d.Player.ID), d.Summary, d.Goal, d.Badges)
+}
+
+type Board struct {
+	Leaders []store.Leader
+	Board   store.LeaderBoard
+	Range   stats.Range
+	UserID  int64
+	OnlyOwn bool // nobody else's players are ranked
+}
+
+func (b Board) path(board store.LeaderBoard, r stats.Range) string {
+	return fmt.Sprintf("/leaderboard?board=%s&range=%s", board, r)
+}
+
+templ Leaderboard(b Board) {
+	<div class="heading">
+		<h1>Leaderboard</h1>
+	</div>
+	<nav class="segments" aria-label="Rank by">
+		@segment(b.path(store.Made, b.Range), "Shots made", b.Board == store.Made)
+		@segment(b.path(store.Taken, b.Range), "Shots taken", b.Board == store.Taken)
+	</nav>
+	<nav class="segments" aria-label="Date range">
+		for _, r := range stats.Ranges {
+			@segment(b.path(b.Board, r), rangeName(r), r == b.Range)
+		}
+	</nav>
+	<section class="card">
+		if len(b.Leaders) == 0 {
+			<div class="empty">
+				<h2>Nobody yet</h2>
+				<p>Log some shots in this range to get on the board.</p>
+			</div>
+		} else {
+			<ol class="entries leaders">
+				for i, l := range b.Leaders {
+					<li class={ templ.KV("mine", l.UserID == b.UserID) }>
+						<a href={ templ.SafeURL(PlayerPath(l.ID)) }>
+							<span class="rank">{ fmt.Sprint(i + 1) }</span>
+							@playerPreview(l.PlayerCard)
+							<strong class="entry-score">{ commas(l.Shots) }</strong>
+						</a>
+					</li>
+				}
+			</ol>
+		}
+	</section>
+	if b.OnlyOwn {
+		<section class="card empty">
+			<h2>Better with company</h2>
+			<p>Follow a teammate or a friend to see them here too.</p>
+			<a class="button" href="/players">Find players</a>
+		</section>
+	} else {
+		<p class="hint">Your players and the ones you follow. Only you see this list.</p>
+	}
+}

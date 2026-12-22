@@ -9,5 +9,5 @@ Read `README.md` first: it covers running, testing, architecture, and the rules 
 - **Schema changes** are new numbered goose migrations in `internal/store/migrations`. Never edit one that has been committed.
 - **Times** are stored in UTC and shown in the user's time zone.
 - **Reps, not perfection:** never show a shooting percentage. Shots taken and shots made are each optional, and NULL means "not logged", not 0.
-- **Many players are kids.** Anything that shows player data to other people needs a deliberate choice, and the privacy policy has to match.
+- **Many players are kids.** Nobody sees a player's progress without the owner's approval, and nothing is visible without an account. Showing more takes a deliberate choice, and the privacy policy has to match.
 - **Writing:** no em or en dashes in code, docs, or the UI.

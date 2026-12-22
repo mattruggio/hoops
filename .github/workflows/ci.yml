@@ -67,7 +67,7 @@ jobs:
             -e DATABASE_URL='postgres://postgres:postgres@localhost:5432/hoops?sslmode=disable' hoops
           for i in $(seq 30); do curl -fs localhost:8080/up && break; sleep 1; done
           curl -fs localhost:8080/ | grep -q 'Every shot counts.'
-          curl -fs localhost:8080/leaderboard | grep -q 'Leaderboard'
+          curl -fs localhost:8080/signup | grep -q 'Create your account'
 
       - name: Server log
         if: failure()

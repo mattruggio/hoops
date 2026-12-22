@@ -21,7 +21,6 @@ templ Layout(p Page) {
 			<meta name="theme-color" content="#f6efe3" media="(prefers-color-scheme: light)"/>
 			<meta name="theme-color" content="#17130f" media="(prefers-color-scheme: dark)"/>
 			<meta name="apple-mobile-web-app-title" content="Hoops"/>
-			<meta name="turbo-refresh-scroll" content="preserve"/>
 			<link rel="manifest" href="/manifest.webmanifest"/>
 			<link rel="icon" href="/icon.svg" type="image/svg+xml"/>
 			<link rel="apple-touch-icon" href="/icon-180.png"/>
@@ -41,12 +40,15 @@ templ Layout(p Page) {
 				<nav class="nav" aria-label="Main">
 					if p.User != nil {
 						@navLink("/", "Home", "chart", p.Nav == "home")
-						@navLink("/players", "Players", "people", p.Nav == "players")
+						@navLink("/players", "Players", "people", p.Nav == "players") {
+							if p.User.Requests > 0 {
+								<b class="count">{ fmt.Sprint(p.User.Requests) }<span class="sr-only"> follow { requestWord(p.User.Requests) }</span></b>
+							}
+						}
 						@navLink(newShotPath(p.PlayerID), "Log shots", "plus", p.Nav == "log")
 						@navLink("/leaderboard", "Leaders", "trophy", p.Nav == "leaders")
 						@navLink("/account", "Account", "person", p.Nav == "account")
 					} else {
-						@navLink("/leaderboard", "Leaders", "trophy", p.Nav == "leaders")
 						@navLink("/login", "Log in", "person", p.Nav == "login")
 						@navLink("/signup", "Sign up", "plus", p.Nav == "signup")
 					}
@@ -62,7 +64,6 @@ templ Layout(p Page) {
 				{ children... }
 			</main>
 			<footer class="footer">
-				<a href="/leaderboard">Leaderboard</a>
 				<a href="/about">About</a>
 				<a href="/contact">Contact</a>
 				<a href="/privacy">Privacy</a>
@@ -81,7 +82,15 @@ templ navLink(href, label, iconName string, active bool) {
 	>
 		@icon(iconName)
 		<span>{ label }</span>
+		{ children... }
 	</a>
+}
+
+func requestWord(n int) string {
+	if n == 1 {
+		return "request"
+	}
+	return "requests"
 }
 
 templ icon(name string) {
@@ -185,7 +194,7 @@ templ fieldNote(name, hint, problem string) {
 }
 
 templ usernameField(value, problem string) {
-	@field("username", "Username", "Letters, numbers, and single hyphens. Shown on the leaderboard.", problem, templ.Attributes{
+	@field("username", "Username", "Letters, numbers, and single hyphens. People can find your players by it.", problem, templ.Attributes{
 		"value": value, "required": true, "maxlength": fmt.Sprint(UsernameMax), "pattern": UsernamePattern,
 		"title":        "Letters and numbers, with single hyphens between them",
 		"autocomplete": "username", "autocapitalize": "none", "autocorrect": "off", "spellcheck": "false",

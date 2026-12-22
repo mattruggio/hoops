@@ -82,18 +82,12 @@ type DashboardData struct {
 	ByPlayer map[int64]stats.Totals
 	Recent   []store.ShotLog
 	Goal     *stats.Goal         // one player's next milestone, nil without entries
-	Badges   []stats.BadgeFamily // the player\'s, nil for all players
+	Badges   []stats.BadgeFamily // the player's, nil for all players
 	Location *time.Location
-	// Following is other people's players, on the all-players dashboard.
-	Following []store.PlayerCard
-}
-
-type Board struct {
-	Leaders   []store.Leader
-	Board     store.LeaderBoard
-	Range     stats.Range
-	UserID    int64 // 0 for visitors
-	Following bool  // only players the user follows
+	// Followers is one player's, and Follows is other people's players the
+	// user follows or asked to, for the all-players dashboard.
+	Followers []store.Follower
+	Follows   []store.PlayerCard
 }
 
 func PlayerPath(id int64) string { return fmt.Sprintf("/players/%d", id) }
@@ -101,8 +95,6 @@ func PlayerPath(id int64) string { return fmt.Sprintf("/players/%d", id) }
 func playerPhotoPath(id int64, version string) string {
 	return fmt.Sprintf("/avatars/players/%d?v=%s", id, version)
 }
-
-func searchPath(query string) string { return "/players?q=" + url.QueryEscape(query) }
 
 // rangePath adds a date range to a dashboard's or player's path.
 func rangePath(path string, r stats.Range) string {
@@ -138,14 +130,6 @@ func (l ShotList) path(page int) string {
 		return "/shots"
 	}
 	return "/shots?" + q.Encode()
-}
-
-func (b Board) path(board store.LeaderBoard, r stats.Range, following bool) string {
-	path := fmt.Sprintf("/leaderboard?board=%s&range=%s", board, r)
-	if following {
-		path += "&who=following"
-	}
-	return path
 }
 
 func rangeName(r stats.Range) string {

@@ -226,3 +226,13 @@ var decoyDigest = sync.OnceValue(func() string {
 	}
 	return digest
 })
+
+// localPath is a path a form asked to go to next, or the fallback if it
+// could lead to another site.
+func localPath(path, fallback string) string {
+	u, err := url.Parse(path)
+	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.Contains(path, `\`) {
+		return fallback
+	}
+	return path
+}

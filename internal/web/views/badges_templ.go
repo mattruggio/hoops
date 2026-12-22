@@ -378,8 +378,6 @@ func Badges(p store.PlayerCard, families []stats.BadgeFamily) templ.Component {
 	})
 }
 
-func badgesPath(playerID int64) string { return PlayerPath(playerID) + "/badges" }
-
 func badgeCount(families []stats.BadgeFamily) string {
 	total := 0
 	for _, f := range families {

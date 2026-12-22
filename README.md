@@ -21,7 +21,7 @@ export TEST_DATABASE_URL='postgres://postgres:postgres@localhost:54330/postgres?
 
 ## How it fits together
 
-- `internal/store`: every query, plus [goose](https://github.com/pressly/goose) migrations in `migrations/`, applied at boot. Queries on players and shots take the user's id, so nobody can reach another user's rows.
+- `internal/store`: every query, plus [goose](https://github.com/pressly/goose) migrations in `migrations/`, applied at boot. Queries on players and shots take the user's id, so nobody can reach rows they shouldn't.
 - `internal/stats`: turns shot entries into totals, trends, streaks, and badges, and finds what to celebrate about a new entry.
 - `internal/web`: routes, forms, and sessions. Pages are [templ](https://templ.guide) components in `views/`; the charts are plain SVG.
 - `internal/avatar`: crops and shrinks uploaded photos of users and players. They are stored in Postgres, so the droplet's nightly database backups include them.
@@ -31,11 +31,10 @@ Rules worth knowing:
 - **Times** are stored in UTC and shown in the user's time zone. A "day" on the dashboard is a day in that zone.
 - **Usernames** follow GitHub's rules: up to 30 letters, numbers, and single hyphens. They are unique whatever their case. There is no email address, so a forgotten password cannot be reset from the site.
 - **Passwords** are hashed with bcrypt, which salts each one.
-- **Sharing:** a shared player (the default) is on the public leaderboard. People with an account can also open their profile, find them by search, and follow them. Teams and the exact times of workouts are only ever shown to the owner.
-- **Following:** everyone always follows their own players. A follow is kept but hidden while a player is unshared.
+- **Nothing is public.** People with an account can search for a player (at least two letters, no browsing) and see a preview: name, number, photo, and username. Progress takes the owner's approval, for each person and each player, and the owner can remove a follower at any time. Teams and the exact times of workouts are only ever shown to the owner. A follow without `approved_at` is an unanswered request.
 - **Contact messages** are saved, not emailed. Staff read them at `/messages`, linked from their account page. To make someone staff: `UPDATE users SET staff = true WHERE lower(username) = 'their-name';`
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
-- **The leaderboard** is public and lists every player whose "Share stats" box is checked (the default). Visitors who are not logged in do not get photos, since many players are kids, and `robots.txt` keeps search engines off the page. There is one for shots made and one for shots taken.
+- **The leaderboard** is personal: it ranks your own players with the ones you follow, by shots made or by shots taken.
 - **Badges** (`internal/stats/badges.go`) are worked out from the shot log, never stored, so correcting an entry corrects them. Days are the owner's days. Daily streaks stop at 30 because players need rest; longer consistency is rewarded by the week.
 - **Reps, not perfection:** the app never shows a shooting percentage. Shots taken and shots made are each optional, and an entry needs only one. A blank is stored as NULL, "not logged", never as 0.
 

@@ -18,7 +18,7 @@ const recentShots = 10
 func (s *Server) playerDashboard(w http.ResponseWriter, r *http.Request, u *store.User) {
 	players, player, err := s.playerFromPath(r, u)
 	if errors.Is(err, store.ErrNotFound) {
-		s.profile(w, r, u) // not theirs, but it may be shared
+		s.profile(w, r, u) // not theirs, but they may follow it
 		return
 	}
 	if err != nil {
@@ -52,17 +52,14 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *store.User
 		d.Badges = stats.Badges(shots, now)
 	}
 	d.Summary = stats.Summarize(shots, rng, now)
-	if player == nil {
-		following, err := s.db.Following(r.Context(), u.ID)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		for _, p := range following {
-			if p.UserID != u.ID {
-				d.Following = append(d.Following, p)
-			}
-		}
+	if player != nil {
+		d.Followers, err = s.db.PlayerFollowers(r.Context(), u.ID, player.ID)
+	} else {
+		d.Follows, err = s.db.Follows(r.Context(), u.ID)
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	for i := len(shots) - 1; i >= 0 && len(d.Recent) < recentShots; i-- {
 		d.Recent = append(d.Recent, shots[i])
@@ -89,7 +86,7 @@ func (s *Server) playerFromPath(r *http.Request, u *store.User) ([]store.Player,
 }
 
 func (s *Server) newPlayer(w http.ResponseWriter, r *http.Request, _ *store.User) {
-	s.playerPage(w, r, http.StatusOK, store.Player{Shared: true}, nil)
+	s.playerPage(w, r, http.StatusOK, store.Player{}, nil)
 }
 
 func (s *Server) editPlayer(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -106,7 +103,15 @@ func (s *Server) playerPage(w http.ResponseWriter, r *http.Request, status int, 
 	if p.ID == 0 {
 		title = "New player"
 	}
-	s.page(w, r, status, views.Page{Title: title, Nav: "home", PlayerID: p.ID}, views.PlayerForm(title, p, errs))
+	var followers []store.Follower
+	if p.ID != 0 {
+		var err error
+		if followers, err = s.db.PlayerFollowers(r.Context(), currentUser(r).ID, p.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.page(w, r, status, views.Page{Title: title, Nav: "home", PlayerID: p.ID}, views.PlayerForm(title, p, errs, followers))
 }
 
 func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -161,7 +166,6 @@ func playerParams(r *http.Request) (store.Player, views.Errors) {
 		Name:   strings.Join(strings.Fields(r.PostFormValue("name")), " "),
 		Number: strings.TrimSpace(r.PostFormValue("number")),
 		Teams:  parseTeams(r.PostFormValue("teams")),
-		Shared: r.PostFormValue("shared") != "",
 	}
 	errs := views.Errors{}
 	switch n := utf8.RuneCountInString(p.Name); {

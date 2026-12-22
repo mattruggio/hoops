@@ -90,7 +90,7 @@ templ Account(u *store.User, f AccountForm) {
 	</section>
 }
 
-templ PlayerForm(title string, p store.Player, errs Errors) {
+templ PlayerForm(title string, p store.Player, errs Errors, followers []store.Follower) {
 	<section class="narrow">
 		if p.ID == 0 {
 			<h1>{ title }</h1>
@@ -111,16 +111,11 @@ templ PlayerForm(title string, p store.Player, errs Errors) {
 			@field("teams", "Teams (optional)", "Put a comma between teams.", errs["teams"], templ.Attributes{
 				"value": strings.Join(p.Teams, ", "), "placeholder": "Team A, Team B", "autocomplete": "off", "autocapitalize": "words",
 			})
-			<label class="check">
-				<input type="checkbox" name="shared" value="1" checked?={ p.Shared }/>
-				<span>
-					<strong>Share stats on the leaderboard</strong>
-					<small>Anyone on the internet can see this player's name, number, and totals, next to your username. People who are logged in can also see their photo and progress charts, and follow them.</small>
-				</span>
-			</label>
+			<p class="hint">People with an account can find this player by name, or by your username. You approve who sees their progress.</p>
 			<button class="button">Save player</button>
 		</form>
 		if p.ID != 0 {
+			@followersCard(p, followers)
 			@photoCard(PlayerPath(p.ID)+"/avatar", p.AvatarVersion, errs["avatar"])
 			<form method="post" action={ templ.SafeURL(PlayerPath(p.ID) + "/delete") } data-turbo-confirm="Delete this player and all of their shots? This can't be undone.">
 				<button class="link danger">Delete player</button>

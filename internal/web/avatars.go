@@ -101,14 +101,20 @@ func (s *Server) deletePlayerAvatar(w http.ResponseWriter, r *http.Request, u *s
 	redirect(w, r, views.PlayerPath(id), views.Flash{Notice: "Photo removed."})
 }
 
-// userAvatar serves any user's photo to anyone signed in, since the
-// leaderboard shows them.
-func (s *Server) userAvatar(w http.ResponseWriter, r *http.Request, _ *store.User) {
-	s.serveAvatar(w, r, s.db.Avatar)
+// userAvatar serves only the user's own photo. No page shows it to others.
+func (s *Server) userAvatar(w http.ResponseWriter, r *http.Request, u *store.User) {
+	s.serveAvatar(w, r, func(ctx context.Context, id int64) ([]byte, error) {
+		if id != u.ID {
+			return nil, store.ErrNotFound
+		}
+		return s.db.Avatar(ctx, id)
+	})
 }
 
-func (s *Server) playerAvatar(w http.ResponseWriter, r *http.Request, u *store.User) {
-	s.serveAvatar(w, r, func(ctx context.Context, id int64) ([]byte, error) { return s.db.PlayerAvatar(ctx, u.ID, id) })
+func (s *Server) playerAvatar(w http.ResponseWriter, r *http.Request, _ *store.User) {
+	s.serveAvatar(w, r, func(ctx context.Context, id int64) ([]byte, error) {
+		return s.db.PlayerAvatar(ctx, id, r.URL.Query().Get("v"))
+	})
 }
 
 // serveAvatar lets browsers keep photos for good: their URLs carry a version

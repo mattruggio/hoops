@@ -14,6 +14,7 @@ type User struct {
 	TimeZone       string
 	AvatarVersion  string // empty without an avatar
 	Staff          bool   // may read contact messages
+	Requests       int    // follow requests waiting for an answer
 }
 
 // Location is the user's time zone, or UTC if this build does not know it.
@@ -27,7 +28,8 @@ func location(zone string) *time.Location {
 	return loc
 }
 
-const userColumns = `u.id, u.username, u.password_digest, u.time_zone, u.avatar_version, u.staff`
+const userColumns = `u.id, u.username, u.password_digest, u.time_zone, u.avatar_version, u.staff,
+	(SELECT count(*) FROM follows f JOIN players p ON p.id = f.player_id WHERE p.user_id = u.id AND f.approved_at IS NULL) AS requests`
 
 func (s *Store) CreateUser(ctx context.Context, username, digest, timeZone string) (User, error) {
 	u, err := one[User](ctx, s, `

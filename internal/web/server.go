@@ -42,7 +42,7 @@ func New(db *store.Store) (*Server, error) {
 
 	loginLimit := &rateLimit{max: 10, window: time.Minute, path: "/login", alert: "Too many attempts. Wait a minute and try again."}
 	signupLimit := &rateLimit{max: 20, window: time.Hour, path: "/signup", alert: "Too many sign-ups from here. Try again in an hour."}
-
+	followLimit := &rateLimit{max: 30, window: time.Hour, path: "/players", alert: "That's a lot of requests. Try again in an hour."}
 	contactLimit := &rateLimit{max: 10, window: time.Hour, path: "/contact", alert: "That's a lot of messages. Try again in an hour."}
 
 	mux := http.NewServeMux()
@@ -52,7 +52,6 @@ func New(db *store.Store) (*Server, error) {
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", loginLimit.wrap(s.login))
 	mux.HandleFunc("POST /logout", s.logout)
-	mux.HandleFunc("GET /leaderboard", s.leaderboard)
 	mux.HandleFunc("GET /about", s.about)
 	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("GET /contact", s.contactForm)
@@ -67,8 +66,11 @@ func New(db *store.Store) (*Server, error) {
 	signedIn("GET /players/{id}/edit", s.editPlayer)
 	signedIn("POST /players/{id}", s.updatePlayer)
 	signedIn("POST /players/{id}/delete", s.deletePlayer)
-	signedIn("POST /players/{id}/follow", s.follow)
+	mux.HandleFunc("POST /players/{id}/follow", followLimit.wrap(s.requireUser(s.requestFollow)))
 	signedIn("POST /players/{id}/unfollow", s.unfollow)
+	signedIn("POST /players/{id}/followers/{follower}/approve", s.approveFollower)
+	signedIn("POST /players/{id}/followers/{follower}/delete", s.removeFollower)
+	signedIn("GET /leaderboard", s.leaderboard)
 	signedIn("GET /shots", s.listShots)
 	signedIn("GET /shots/new", s.newShot)
 	signedIn("POST /shots", s.createShot)
