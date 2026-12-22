@@ -1,7 +1,7 @@
 name: Deploy
 
 # Deploys main once CI passes, or on demand from the Actions tab. Does
-# nothing until the DROPLET_HOST and HOOPS_HOST repository variables are set.
+# nothing until the DROPLET_HOST repository variable is set.
 on:
   workflow_run:
     workflows: [CI]
@@ -19,11 +19,10 @@ permissions:
 
 jobs:
   deploy:
-    if: vars.DROPLET_HOST != '' && vars.HOOPS_HOST != '' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    if: vars.DROPLET_HOST != '' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     env:
       DROPLET_HOST: ${{ vars.DROPLET_HOST }}
-      HOOPS_HOST: ${{ vars.HOOPS_HOST }}
       KAMAL_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
       HOOPS_DATABASE_URL: ${{ secrets.HOOPS_DATABASE_URL }}
     steps:

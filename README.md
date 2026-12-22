@@ -39,12 +39,36 @@ Rules worth knowing:
 
 ## Deploy
 
-The app runs as one container on the shared DigitalOcean droplet, deployed with [Kamal](https://kamal-deploy.org). Postgres and backups live in [mattruggio/droplet](https://github.com/mattruggio/droplet); Hoops gets its own database there.
+[hoops.rugg.io](https://hoops.rugg.io) runs as one container on the shared DigitalOcean droplet, deployed with [Kamal](https://kamal-deploy.org) (`config/deploy.yml`). Postgres and nightly backups live in [mattruggio/droplet](https://github.com/mattruggio/droplet); Hoops has its own database there and applies its migrations at boot.
 
-1. From the droplet repo, run `bin/create-app-db hoops`. It prints a `DATABASE_URL`.
-2. Point the domain's DNS at the droplet.
-3. In this repo's Actions settings, add:
-   - Variables `DROPLET_HOST` (the droplet's IP) and `HOOPS_HOST` (the domain).
-   - Secrets `HOOPS_DATABASE_URL` (from step 1, with `&pool_max_conns=10` appended), `DEPLOY_SSH_KEY`, and `DEPLOY_KNOWN_HOSTS` (the last two as in `retro_live_go`).
+Every push to `main` that passes CI deploys, or run it by hand with Actions > Deploy > Run workflow. Deploys are skipped until `DROPLET_HOST` is set.
 
-After that, every push to `main` that passes CI deploys. Nothing deploys until both variables are set, so add the secrets first.
+### First time
+
+1. Add a DNS A record for `hoops.rugg.io` pointing at the droplet. Do this first: the first HTTPS visit requests a certificate, which fails without it.
+2. Create the database, from a checkout of the droplet repo with its environment set up (see its README). This prints a `DATABASE_URL`:
+
+   ```sh
+   bin/create-app-db hoops
+   ```
+
+3. Add the secrets. The last two are the same values `retro_live_go` uses:
+
+   ```sh
+   gh secret set HOOPS_DATABASE_URL -R mattruggio/hoops   # from step 2, with &pool_max_conns=10 on the end
+   gh secret set DEPLOY_SSH_KEY -R mattruggio/hoops < path/to/private_key
+   gh secret set DEPLOY_KNOWN_HOSTS -R mattruggio/hoops < path/to/known_hosts
+   ```
+
+4. Turn deploys on, and start one:
+
+   ```sh
+   gh variable set DROPLET_HOST -R mattruggio/hoops --body <droplet IP>
+   gh workflow run Deploy -R mattruggio/hoops
+   ```
+
+5. Sign up on the site, then let yourself read contact messages:
+
+   ```sh
+   ssh root@<droplet IP> "docker exec droplet-db psql -U postgres hoops -c \"UPDATE users SET staff = true WHERE lower(username) = 'your-name'\""
+   ```

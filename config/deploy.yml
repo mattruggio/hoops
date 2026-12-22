@@ -9,7 +9,7 @@ servers:
 
 proxy:
   ssl: true
-  host: <%= ENV.fetch("HOOPS_HOST") %>
+  host: hoops.rugg.io
   app_port: 8080
   healthcheck:
     path: /up
