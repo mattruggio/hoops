@@ -8,23 +8,36 @@ import (
 	"github.com/mattruggio/hoops/internal/web/views"
 )
 
-const leaderLimit = 100
+const (
+	leaderLimit = 100
+	// minPercentTaken keeps a lucky 1 for 1 off the top of the percentage
+	// board.
+	minPercentTaken = 50
+)
 
 // leaderboard is public. Visitors get UTC days and no photos: many players
 // are kids, so their pictures are only for people with an account.
 func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request) {
-	b := views.Board{Board: store.Made, Range: stats.ParseRange(r.URL.Query().Get("range"))}
+	q := r.URL.Query()
+	b := views.Board{Board: store.Made, Range: stats.ParseRange(q.Get("range")), MinTaken: 1}
+	switch board := store.LeaderBoard(q.Get("board")); board {
+	case store.Taken:
+		b.Board = board
+	case store.Percent:
+		b.Board, b.MinTaken = board, minPercentTaken
+	}
 	now := s.now().UTC()
 	u := currentUser(r)
+	f := store.LeaderFilter{MinTaken: b.MinTaken, Limit: leaderLimit}
 	if u != nil {
 		b.UserID, now = u.ID, now.In(u.Location())
+		if q.Get("who") == "following" {
+			b.Following, f.FollowedBy = true, u.ID
+		}
 	}
-	if r.URL.Query().Get("board") == string(store.Taken) {
-		b.Board = store.Taken
-	}
+	f.Since = b.Range.Since(now)
 	var err error
-	b.Leaders, err = s.db.Leaders(r.Context(), b.Board, b.Range.Since(now), leaderLimit)
-	if err != nil {
+	if b.Leaders, err = s.db.Leaders(r.Context(), b.Board, f); err != nil {
 		s.fail(w, r, err)
 		return
 	}

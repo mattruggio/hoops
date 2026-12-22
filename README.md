@@ -1,6 +1,6 @@
 # Hoops
 
-Track every shot. Create players, log how many shots they took, made, or both, and watch the trends. A mobile-first web app: one Go binary that renders pages on the server, with Turbo and a few Stimulus controllers on top, backed by Postgres.
+Track every shot. Create players, log how many shots they took and made, and watch the trends. A mobile-first web app: one Go binary that renders pages on the server, with Turbo and a few Stimulus controllers on top, backed by Postgres.
 
 ## Develop
 
@@ -31,11 +31,11 @@ Rules worth knowing:
 - **Times** are stored in UTC and shown in the user's time zone. A "day" on the dashboard is a day in that zone.
 - **Usernames** follow GitHub's rules: up to 30 letters, numbers, and single hyphens. They are unique whatever their case. There is no email address, so a forgotten password cannot be reset from the site.
 - **Passwords** are hashed with bcrypt, which salts each one.
-- **Teams** are just names on a player's profile. They are not shown on the leaderboard.
+- **Sharing:** a shared player (the default) is on the public leaderboard. People with an account can also open their profile, find them by search, and follow them. Teams and the exact times of workouts are only ever shown to the owner.
+- **Following:** everyone always follows their own players. A follow is kept but hidden while a player is unshared.
 - **Contact messages** are saved, not emailed. Staff read them at `/messages`, linked from their account page. To make someone staff: `UPDATE users SET staff = true WHERE lower(username) = 'their-name';`
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
-- **The leaderboard** is public and lists every player whose "Share stats" box is checked (the default). Visitors who are not logged in do not get photos, since many players are kids, and `robots.txt` keeps search engines off the page. There is one for shots made and one for shots taken.
-- **Shots taken and shots made** are each optional, and an entry needs only one. A blank is stored as NULL, "not logged", never as 0. A shooting percentage only counts entries that logged both.
+- **The leaderboard** is public and lists every player whose "Share stats" box is checked (the default). Visitors who are not logged in do not get photos, since many players are kids, and `robots.txt` keeps search engines off the page. It ranks shots made, shots taken, or FG%, which takes at least 50 shots.
 
 ## Deploy
 

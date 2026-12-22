@@ -8,6 +8,5 @@ Read `README.md` first: it covers running, testing, architecture, and the rules 
 - **Phones first.** Check new pages at 360 to 390 pixels wide.
 - **Schema changes** are new numbered goose migrations in `internal/store/migrations`. Never edit one that has been committed.
 - **Times** are stored in UTC and shown in the user's time zone.
-- **Blank is not zero:** shots taken and shots made are each optional, and NULL means "not logged".
 - **Many players are kids.** Anything that shows player data to other people needs a deliberate choice, and the privacy policy has to match.
 - **Writing:** no em or en dashes in code, docs, or the UI.

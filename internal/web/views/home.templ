@@ -38,7 +38,7 @@ templ Welcome(example stats.Summary, goal *stats.Goal) {
 		<h2>Watch the work add up</h2>
 		<p class="lead">Log a workout in seconds and Hoops turns it into progress you can see.</p>
 		<div class="charts">
-			@seriesChart(newChart("made", example.Made, example.Unit))
+			@metricChart(newChart(made, example))
 			<div class="card rewards">
 				@goalBar(goal)
 				<ul>
@@ -55,8 +55,8 @@ templ Welcome(example stats.Summary, goal *stats.Goal) {
 		<h2>Simple on purpose</h2>
 		<ol class="steps-list">
 			<li><strong>Add a player.</strong> Yourself, your kid, or the whole team.</li>
-			<li><strong>Get shots up.</strong> Count your makes, your shots, or both.</li>
-			<li><strong>Log it.</strong> Two taps and a number, right from your phone.</li>
+			<li><strong>Get shots up.</strong> Count what you take and what you make.</li>
+			<li><strong>Log it.</strong> Two numbers and you're done, right from your phone.</li>
 		</ol>
 	</section>
 	<section class="closer">
@@ -78,10 +78,10 @@ templ court() {
 templ goalBar(g *stats.Goal) {
 	<div class="goal">
 		<div class="card-head">
-			<h2>Next up: { commas(g.Target) } { string(g.Kind) }</h2>
-			<span>{ commas(g.Target - g.N) } to go</span>
+			<h2>Next up: { commas(g.Target) } made</h2>
+			<span>{ commas(g.Target - g.Made) } to go</span>
 		</div>
-		<progress max={ fmt.Sprint(g.Target) } value={ fmt.Sprint(g.N) } aria-label={ fmt.Sprintf("%s of %s shots %s", commas(g.N), commas(g.Target), g.Kind) }></progress>
-		<small>{ commas(g.N) } shots { string(g.Kind) } all time</small>
+		<progress max={ fmt.Sprint(g.Target) } value={ fmt.Sprint(g.Made) } aria-label={ fmt.Sprintf("%s of %s shots made", commas(g.Made), commas(g.Target)) }></progress>
+		<small>{ commas(g.Made) } shots made all time</small>
 	</div>
 }

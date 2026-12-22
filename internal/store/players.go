@@ -1,9 +1,6 @@
 package store
 
-import (
-	"context"
-	"time"
-)
+import "context"
 
 type Player struct {
 	ID            int64
@@ -45,43 +42,4 @@ func (s *Store) PlayerAvatar(ctx context.Context, viewerID, id int64) ([]byte, e
 	row, err := one[struct{ Avatar []byte }](ctx, s, `
 		SELECT avatar FROM players WHERE id = $1 AND (user_id = $2 OR shared) AND avatar IS NOT NULL`, id, viewerID)
 	return row.Avatar, err
-}
-
-type Leader struct {
-	PlayerID          int64
-	Name              string
-	Number            string
-	UserID            int64
-	Username          string
-	UserAvatarVersion string
-	AvatarVersion     string // the player's own photo
-	Shots             int    // made or taken, whichever the board ranks
-}
-
-// LeaderBoard is which number a leaderboard ranks.
-type LeaderBoard string
-
-const (
-	Made  LeaderBoard = "made"
-	Taken LeaderBoard = "taken"
-)
-
-// Leaders ranks every user's shared players by shots made or taken since a
-// moment (the zero time means ever).
-func (s *Store) Leaders(ctx context.Context, board LeaderBoard, since time.Time, limit int) ([]Leader, error) {
-	column := "l.makes"
-	if board == Taken {
-		column = "l.attempts"
-	}
-	return many[Leader](ctx, s, `
-		SELECT p.id AS player_id, p.name, p.number, u.id AS user_id, u.username, u.avatar_version AS user_avatar_version, p.avatar_version,
-			sum(`+column+`) AS shots
-		FROM shot_logs l
-		JOIN players p ON p.id = l.player_id
-		JOIN users u ON u.id = p.user_id
-		WHERE p.shared AND l.taken_at >= $1
-		GROUP BY p.id, u.id
-		HAVING sum(`+column+`) > 0
-		ORDER BY shots DESC, p.id
-		LIMIT $2`, since, limit)
 }

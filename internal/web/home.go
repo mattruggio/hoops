@@ -35,7 +35,7 @@ func exampleShots(now time.Time) []store.ShotLog {
 			continue
 		}
 		makes := 30 + day*3 + day*13%19
-		shots = append(shots, store.ShotLog{TakenAt: now.AddDate(0, 0, day-29), Makes: &makes})
+		shots = append(shots, store.ShotLog{TakenAt: now.AddDate(0, 0, day-29), Attempts: 60 + day*4, Makes: makes})
 	}
 	return shots
 }

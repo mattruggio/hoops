@@ -146,13 +146,6 @@ func (b *browser) logShots(player int64, date, clock string, attempts, makes, st
 		"attempts", fmt.Sprint(attempts), "makes", fmt.Sprint(makes))
 }
 
-// logCounts logs an entry with either number left blank.
-func (b *browser) logCounts(player int64, attempts, makes string, status int) string {
-	b.a.t.Helper()
-	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", "2026-01-05", "time", "10:00",
-		"attempts", attempts, "makes", makes)
-}
-
 func contains(t *testing.T, body, want string) {
 	t.Helper()
 	if !strings.Contains(body, want) {
@@ -253,56 +246,15 @@ func TestShotValidation(t *testing.T) {
 	contains(t, b.get("/shots/new", 200), "Add a player first")
 	id := b.addPlayer("Jayson", true)
 	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, 11, 422), "more shots than you took")
-	contains(t, b.logShots(id, "2026-01-05", "10:00", 0, 0, 422), "Use a number from 1")
-	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, -1, 422), "Use a number from 0")
-	contains(t, b.logCounts(id, "", "", 422), "shots taken, shots made, or both")
-	contains(t, b.logCounts(id, "ten", "", 422), "Use a number from 1")
+	contains(t, b.logShots(id, "2026-01-05", "10:00", 0, 0, 422), "how many shots were taken")
+	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, -1, 422), "how many went in")
+	contains(t, b.post("/shots", 422, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "attempts", "10"), "how many went in")
+	contains(t, b.post("/shots", 422, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "makes", "10"), "how many shots were taken")
 	contains(t, b.logShots(id, "2999-01-05", "10:00", 10, 5, 422), "already happened")
 	contains(t, b.logShots(id, "01/05/2026", "10:00", 10, 5, 422), "date and time")
 	contains(t, b.logShots(id+1, "2026-01-05", "10:00", 10, 5, 422), "Choose a player")
 	if n := value[int](a, "SELECT count(*) FROM shot_logs"); n != 0 {
 		t.Errorf("%d invalid entries were saved", n)
-	}
-}
-
-func TestEitherCountMayBeLeftBlank(t *testing.T) {
-	a := newApp(t)
-	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
-	b := a.signup("matt", "UTC")
-	id := b.addPlayer("Jayson", true)
-	counts := func() string {
-		return value[string](a, "SELECT string_agg(coalesce(attempts::text, 'null') || '/' || coalesce(makes::text, 'null'), ' ' ORDER BY id) FROM shot_logs")
-	}
-
-	page := b.logCounts(id, "", "21", 200)
-	contains(t, page, "Logged 21 made for Jayson.")
-	contains(t, page, "Shots made per day")
-	for _, unwanted := range []string{"Shots taken per day", "FG%"} {
-		if strings.Contains(page, unwanted) {
-			t.Errorf("page shows %q with only makes logged", unwanted)
-		}
-	}
-	page = b.logCounts(id, "50", "", 200)
-	contains(t, page, "Shots taken per day")
-	if strings.Contains(page, "FG%") {
-		t.Error("page shows a percentage from numbers of different entries")
-	}
-	page = b.logCounts(id, "40", "10", 200)
-	contains(t, page, "FG%")
-	contains(t, page, "25.0%")
-	if got := counts(); got != "null/21 50/null 40/10" {
-		t.Errorf("stored %s", got)
-	}
-
-	// An edit can fill in a number or clear it again.
-	first := value[int64](a, "SELECT min(id) FROM shot_logs")
-	edit := func(attempts, makes string) {
-		b.post(fmt.Sprintf("/shots/%d", first), 200, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "attempts", attempts, "makes", makes)
-	}
-	edit("30", "21")
-	edit("30", "")
-	if got := counts(); got != "30/null 50/null 40/10" {
-		t.Errorf("after edits stored %s", got)
 	}
 }
 
@@ -403,7 +355,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	shot := value[int64](a, "SELECT id FROM shot_logs")
 
 	player, entry := fmt.Sprintf("/players/%d", theirs), fmt.Sprintf("/shots/%d", shot)
-	intruder.get(player, 404)
+	intruder.get(player, 200) // shared, so visible but not editable
 	intruder.get(player+"/edit", 404)
 	intruder.post(player, 404, "name", "Hacked")
 	intruder.post(player+"/delete", 404)
@@ -428,27 +380,150 @@ func TestLeaderboards(t *testing.T) {
 	a.srv.now = func() time.Time { return time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC) }
 	matt, nay := a.signup("matt", "UTC"), a.signup("nay", "UTC")
 	volume, sharp := matt.addPlayer("Volume", true), nay.addPlayer("Sharp", true)
-	makesOnly, hidden := nay.addPlayer("MakesOnly", true), nay.addPlayer("Hidden", false)
+	lucky, hidden := nay.addPlayer("Lucky", true), nay.addPlayer("Hidden", false)
 	matt.logShots(volume, "2026-06-09", "10:00", 200, 40, 200)
 	nay.logShots(sharp, "2026-06-09", "10:00", 60, 48, 200)
 	nay.logShots(sharp, "2025-12-01", "10:00", 500, 400, 200)
+	nay.logShots(lucky, "2026-06-09", "10:00", 1, 1, 200)
 	nay.logShots(hidden, "2026-06-09", "10:00", 900, 900, 200)
-	nay.post("/shots", 200, "player_id", fmt.Sprint(makesOnly), "date", "2026-06-09", "time", "10:00", "makes", "44")
 
-	names := regexp.MustCompile(`Volume|Sharp|MakesOnly|Hidden`)
 	for path, want := range map[string]string{
-		"/leaderboard":                       "[Sharp MakesOnly Volume]",
-		"/leaderboard?board=taken":           "[Volume Sharp]",
-		"/leaderboard?board=taken&range=all": "[Sharp Volume]",
+		"/leaderboard":                       "[Sharp Volume Lucky]",
+		"/leaderboard?board=taken":           "[Volume Sharp Lucky]",
+		"/leaderboard?board=taken&range=all": "[Sharp Volume Lucky]",
+		"/leaderboard?board=pct":             "[Sharp Volume]",
 	} {
-		page := matt.get(path, 200)
-		if got := fmt.Sprint(names.FindAllString(page, -1)); got != want {
-			t.Errorf("%s ranks %s, want %s", path, got, want)
+		for who, b := range map[string]*browser{"matt": matt, "a visitor": a.browser()} {
+			if got := names(b.get(path, 200)); got != want {
+				t.Errorf("%s shows %s %s, want %s", path, who, got, want)
+			}
 		}
 	}
-	visitor := a.browser().get("/leaderboard", 200)
-	if got := fmt.Sprint(names.FindAllString(visitor, -1)); got != "[Sharp MakesOnly Volume]" {
-		t.Errorf("visitors see %s", got)
+	if got := names(matt.get("/leaderboard?who=following", 200)); got != "[Volume]" {
+		t.Errorf("matt follows %s, want only his own", got)
+	}
+	if got := names(nay.get("/leaderboard?who=following", 200)); got != "[Hidden Sharp Lucky]" {
+		t.Errorf("nay follows %s, want all of her own, shared or not", got)
+	}
+}
+
+// names lists the test players in list rows of the page, in order.
+func names(page string) string {
+	var found []string
+	for _, m := range regexp.MustCompile(`(?s)<li[^>]*><a href="/players/\d+[^"]*">.*?<strong>\s*(\w+)`).FindAllStringSubmatch(page, -1) {
+		found = append(found, m[1])
+	}
+	return fmt.Sprint(found)
+}
+
+func TestSharedProfiles(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
+	owner, viewer := a.signup("owner", "UTC"), a.signup("viewer", "UTC")
+	owner.post("/players", 200, "name", "Jayson", "shared", "1", "teams", "Secret Squad")
+	id := value[int64](a, "SELECT id FROM players")
+	owner.logShots(id, "2026-01-05", "10:17", 50, 21, 200)
+	profile := fmt.Sprintf("/players/%d", id)
+
+	page := viewer.get(profile, 200)
+	for _, want := range []string{"Jayson", "owner", "42.0%", "Shots made per day", "FG% per day", "Next up: 100 made", "Follow"} {
+		contains(t, page, want)
+	}
+	for _, private := range []string{"Secret Squad", "10:17", "/edit", "Log shots for"} {
+		if strings.Contains(page, private) {
+			t.Errorf("the profile shows others %q", private)
+		}
+	}
+	contains(t, owner.get(profile, 200), "Secret Squad")
+
+	// Visitors log in and land on the profile they wanted.
+	visitor := a.browser()
+	contains(t, visitor.get(profile, 200), "Please log in first.")
+	contains(t, visitor.get("/login?next="+profile, 200), `name="next" value="`+profile+`"`)
+	page = visitor.post("/login", 200, "username", "viewer", "password", "correct horse", "next", profile)
+	contains(t, page, "Next up: 100 made")
+
+	owner.post(profile, 200, "name", "Jayson")
+	viewer.get(profile, 404)
+	owner.get(profile, 200)
+}
+
+func TestFollowing(t *testing.T) {
+	a := newApp(t)
+	fan, owner := a.signup("fan", "UTC"), a.signup("Owner-1", "UTC")
+	mine := fan.addPlayer("Mine", true)
+	star, private := owner.addPlayer("Star", true), owner.addPlayer("Private", false)
+	page := func(id int64, action string) string { return fmt.Sprintf("/players/%d%s", id, action) }
+	following := func() string {
+		body, _, _ := strings.Cut(fan.get("/players", 200), "<h2>Discover</h2>")
+		return names(body)
+	}
+
+	if got := following(); got != "[Mine]" {
+		t.Errorf("starts out following %s, want only their own", got)
+	}
+	fan.post(page(star, "/follow"), 200)
+	fan.post(page(star, "/follow"), 200) // twice is harmless
+	fan.post(page(private, "/follow"), 404)
+	fan.post(page(mine, "/follow"), 404)
+	if got := following(); got != "[Mine Star]" {
+		t.Errorf("after following Star: %s", got)
+	}
+	contains(t, fan.get("/", 200), "Unfollow Star")
+
+	// Unsharing hides the follow, and sharing again brings it back.
+	owner.post(page(star, ""), 200, "name", "Star")
+	if got := following(); got != "[Mine]" {
+		t.Errorf("after Star went private: %s", got)
+	}
+	if strings.Contains(fan.get("/", 200), "Star") || names(fan.get("/players?q=star", 200)) != "[]" {
+		t.Error("a private player is still visible to a follower")
+	}
+	owner.post(page(star, ""), 200, "name", "Star", "shared", "1")
+	if got := following(); got != "[Mine Star]" {
+		t.Errorf("after Star was shared again: %s", got)
+	}
+
+	fan.post(page(star, "/unfollow"), 200, "back", page(star, ""))
+	fan.post(page(mine, "/unfollow"), 200)
+	if got := following(); got != "[Mine]" {
+		t.Errorf("after unfollowing: %s", got)
+	}
+}
+
+func TestPlayerSearch(t *testing.T) {
+	a := newApp(t)
+	b, other := a.signup("matt", "UTC"), a.signup("Coach-Nay", "UTC")
+	b.addPlayer("Zed", false)
+	other.addPlayer("Maya", true)
+	other.addPlayer("Dee", true)
+	other.addPlayer("Zoe", false)
+	for query, want := range map[string]string{
+		"MAY":      "[Maya]",
+		"coach-n":  "[Dee Maya]",
+		"z":        "[Zed]",
+		"%25":      "[]",
+		"%00":      "[Zed Maya Dee]", // not text, so the plain page
+		"%3Cb%3Ex": "[]",
+	} {
+		page := b.get("/players?q="+query, 200)
+		if got := names(page); got != want && !(query == "%00" && len(got) == len(want)) {
+			t.Errorf("searching %s finds %s, want %s", query, got, want)
+		}
+		if strings.Contains(page, "<b>x") {
+			t.Error("the query is not escaped")
+		}
+	}
+}
+
+func TestLocalPath(t *testing.T) {
+	for path, want := range map[string]string{
+		"/players?q=a": "/players?q=a", "": "/x", "players": "/x", "//evil.example": "/x",
+		`/\evil.example`: "/x", "/\t/evil.example": "/x", "https://evil.example": "/x", "javascript:alert(1)": "/x",
+	} {
+		if got := localPath(path, "/x"); got != want {
+			t.Errorf("localPath(%q) = %q, want %q", path, got, want)
+		}
 	}
 }
 
@@ -518,7 +593,7 @@ func TestPlayerPhoto(t *testing.T) {
 	if src == "" {
 		t.Fatal("the player page does not show the photo")
 	}
-	b.logCounts(id, "", "21", 200)
+	b.logShots(id, "2026-01-05", "10:00", 50, 21, 200)
 	contains(t, other.get("/leaderboard?range=all", 200), src)
 	other.get(src, 200)
 

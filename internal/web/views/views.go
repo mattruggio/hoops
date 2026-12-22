@@ -50,6 +50,7 @@ type SignupForm struct {
 
 type LoginForm struct {
 	Username, Error string
+	Next            string // where to go after logging in
 }
 
 type AccountForm struct {
@@ -78,17 +79,21 @@ type DashboardData struct {
 	Players  []store.Player
 	Player   *store.Player // nil for all players
 	Summary  stats.Summary
-	ByPlayer map[int64]stats.Totals
+	ByPlayer map[int64]stats.Total
 	Recent   []store.ShotLog
 	Goal     *stats.Goal // one player's next milestone, nil without entries
 	Location *time.Location
+	// Following is other people's players, on the all-players dashboard.
+	Following []store.PlayerCard
 }
 
 type Board struct {
-	Leaders []store.Leader
-	Board   store.LeaderBoard
-	Range   stats.Range
-	UserID  int64 // 0 for visitors
+	Leaders   []store.Leader
+	Board     store.LeaderBoard
+	Range     stats.Range
+	UserID    int64 // 0 for visitors
+	Following bool  // only players the user follows
+	MinTaken  int   // shots needed to rank
 }
 
 func PlayerPath(id int64) string { return fmt.Sprintf("/players/%d", id) }
@@ -97,15 +102,21 @@ func playerPhotoPath(id int64, version string) string {
 	return fmt.Sprintf("/avatars/players/%d?v=%s", id, version)
 }
 
+func searchPath(query string) string { return "/players?q=" + url.QueryEscape(query) }
+
+// rangePath adds a date range to a dashboard's or player's path.
+func rangePath(path string, r stats.Range) string {
+	if r == stats.Month {
+		return path
+	}
+	return path + "?range=" + string(r)
+}
+
 func dashboardPath(p *store.Player, r stats.Range) string {
-	path := "/"
-	if p != nil {
-		path = PlayerPath(p.ID)
+	if p == nil {
+		return rangePath("/", r)
 	}
-	if r != stats.Month {
-		path += "?range=" + string(r)
-	}
-	return path
+	return rangePath(PlayerPath(p.ID), r)
 }
 
 func newShotPath(playerID int64) string {
@@ -129,8 +140,12 @@ func (l ShotList) path(page int) string {
 	return "/shots?" + q.Encode()
 }
 
-func (b Board) path(board store.LeaderBoard, r stats.Range) string {
-	return fmt.Sprintf("/leaderboard?board=%s&range=%s", board, r)
+func (b Board) path(board store.LeaderBoard, r stats.Range, following bool) string {
+	path := fmt.Sprintf("/leaderboard?board=%s&range=%s", board, r)
+	if following {
+		path += "&who=following"
+	}
+	return path
 }
 
 func rangeName(r stats.Range) string {
@@ -145,27 +160,10 @@ func rangeName(r stats.Range) string {
 	return "30 days"
 }
 
-func percent(p stats.Pair) string { return fmt.Sprintf("%.1f%%", p.Percent()) }
+func percentText(t stats.Total) string { return fmt.Sprintf("%.1f%%", t.Percent()) }
 
-// entryPercent is an entry's percentage, or "" unless it logged both numbers.
-func entryPercent(l store.ShotLog) string {
-	if l.Attempts == nil || l.Makes == nil {
-		return ""
-	}
-	return percent(stats.Pair{Attempts: *l.Attempts, Makes: *l.Makes})
-}
-
-// Counts says what an entry logged, such as "21 made, 50 taken".
-func Counts(l store.ShotLog) string {
-	var parts []string
-	if l.Makes != nil {
-		parts = append(parts, commas(*l.Makes)+" made")
-	}
-	if l.Attempts != nil {
-		parts = append(parts, commas(*l.Attempts)+" taken")
-	}
-	return strings.Join(parts, ", ")
-}
+// madeOf writes a total such as "21 / 50".
+func madeOf(t stats.Total) string { return commas(t.Made) + " / " + commas(t.Taken) }
 
 // Cheer celebrates the best thing about a new entry.
 func Cheer(f stats.Feats) string {
@@ -217,7 +215,7 @@ func countChange(now, before int) change {
 	return newChange(float64(now-before), commas(max(now-before, before-now)))
 }
 
-func percentChange(now, before stats.Pair) change {
+func percentChange(now, before stats.Total) change {
 	diff := now.Percent() - before.Percent()
 	if diff > -0.05 && diff < 0.05 {
 		diff = 0

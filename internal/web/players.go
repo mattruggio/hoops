@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -16,6 +17,10 @@ const recentShots = 10
 
 func (s *Server) playerDashboard(w http.ResponseWriter, r *http.Request, u *store.User) {
 	players, player, err := s.playerFromPath(r, u)
+	if errors.Is(err, store.ErrNotFound) {
+		s.profile(w, r, u) // not theirs, but it may be shared
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -46,6 +51,18 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *store.User
 		d.Goal = stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[player.ID])
 	}
 	d.Summary = stats.Summarize(shots, rng, now)
+	if player == nil {
+		following, err := s.db.Following(r.Context(), u.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		for _, p := range following {
+			if p.UserID != u.ID {
+				d.Following = append(d.Following, p)
+			}
+		}
+	}
 	for i := len(shots) - 1; i >= 0 && len(d.Recent) < recentShots; i-- {
 		d.Recent = append(d.Recent, shots[i])
 	}

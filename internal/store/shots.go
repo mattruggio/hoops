@@ -5,15 +5,14 @@ import (
 	"time"
 )
 
-// ShotLog is one entry: shots a player took in one go. Attempts and Makes are
-// nil when not logged, but never both.
+// ShotLog is one entry: shots a player took in one go.
 type ShotLog struct {
 	ID         int64
 	PlayerID   int64
 	PlayerName string
 	TakenAt    time.Time
-	Attempts   *int
-	Makes      *int
+	Attempts   int
+	Makes      int
 }
 
 const shotColumns = `l.id, l.player_id, p.name AS player_name, l.taken_at, l.attempts, l.makes`
@@ -23,6 +22,14 @@ func (s *Store) AllShots(ctx context.Context, userID int64) ([]ShotLog, error) {
 	return many[ShotLog](ctx, s, `
 		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id
 		WHERE p.user_id = $1 ORDER BY l.taken_at, l.id`, userID)
+}
+
+// PlayerShots returns every entry of one player, whoever owns them. Check that
+// the viewer may see the player first.
+func (s *Store) PlayerShots(ctx context.Context, playerID int64) ([]ShotLog, error) {
+	return many[ShotLog](ctx, s, `
+		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id
+		WHERE p.id = $1 ORDER BY l.taken_at, l.id`, playerID)
 }
 
 // Shots pages through entries, newest first. playerID 0 means every player.

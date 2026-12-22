@@ -24,6 +24,7 @@ templ Login(f LoginForm) {
 	<section class="narrow">
 		<h1>Log in</h1>
 		<form class="card" method="post" action="/login">
+			<input type="hidden" name="next" value={ f.Next }/>
 			if f.Error != "" {
 				<p class="problem" role="alert">{ f.Error }</p>
 			}
@@ -114,7 +115,7 @@ templ PlayerForm(title string, p store.Player, errs Errors) {
 				<input type="checkbox" name="shared" value="1" checked?={ p.Shared }/>
 				<span>
 					<strong>Share stats on the leaderboard</strong>
-					<small>Anyone on the internet can see this player's name, number, and totals, next to your username. Only people who are logged in can see the photo.</small>
+					<small>Anyone on the internet can see this player's name, number, and totals, next to your username. People who are logged in can also see their photo and progress charts, and follow them.</small>
 				</span>
 			</label>
 			<button class="button">Save player</button>
@@ -172,10 +173,9 @@ templ ShotEntry(f ShotForm) {
 				</select>
 				@fieldNote("player_id", "", f.Errors["player_id"])
 			</div>
-			<p class="hint">Track shots taken, shots made, or both. Leave blank what you didn't count.</p>
 			@countField("attempts", "Shots taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
 			@countField("makes", "Shots made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
-			<p class="percent" aria-live="polite" data-shots-target="percent" hidden></p>
+			<p class="live-percent" aria-live="polite" data-shots-target="percent" hidden></p>
 			<div class="pair">
 				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})
 				@field("time", "Time", "", "", templ.Attributes{"type": "time", "value": f.Time, "required": true})
@@ -197,7 +197,7 @@ templ countField(name, label, value, problem, least string, steps []int) {
 	<div class="count">
 		@field(name, label, "", problem, templ.Attributes{
 			"type": "number", "inputmode": "numeric", "min": least, "max": "10000", "step": "1", "value": value,
-			"autocomplete": "off", "placeholder": "Not logged",
+			"autocomplete": "off", "placeholder": "0", "required": true,
 			"data-shots-target": name, "data-action": "shots#check",
 		})
 		<div class="steps">

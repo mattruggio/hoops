@@ -70,7 +70,7 @@ func (s *Server) editShot(w http.ResponseWriter, r *http.Request, u *store.User)
 	s.shotPage(w, r, http.StatusOK, u, views.ShotForm{
 		ID: l.ID, PlayerID: strconv.FormatInt(l.PlayerID, 10),
 		Date: at.Format(dateLayout), Time: at.Format(timeLayout),
-		Attempts: countText(l.Attempts), Makes: countText(l.Makes),
+		Attempts: strconv.Itoa(l.Attempts), Makes: strconv.Itoa(l.Makes),
 	})
 }
 
@@ -139,17 +139,12 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 	} else if l.TakenAt.Year() < 2000 || l.TakenAt.After(s.now().Add(5*time.Minute)) {
 		f.Errors["date"] = "Enter a date that has already happened."
 	}
-	var ok bool
-	if l.Attempts, ok = parseCount(f.Attempts, 1); !ok {
-		f.Errors["attempts"] = "Use a number from 1 to 10,000, or leave it blank."
+	if l.Attempts, err = strconv.Atoi(f.Attempts); err != nil || l.Attempts < 1 || l.Attempts > maxCount {
+		f.Errors["attempts"] = "Enter how many shots were taken, from 1 to 10,000."
 	}
-	if l.Makes, ok = parseCount(f.Makes, 0); !ok {
-		f.Errors["makes"] = "Use a number from 0 to 10,000, or leave it blank."
-	}
-	switch {
-	case f.Attempts == "" && f.Makes == "":
-		f.Errors["attempts"] = "Enter shots taken, shots made, or both."
-	case l.Attempts != nil && l.Makes != nil && *l.Makes > *l.Attempts:
+	if l.Makes, err = strconv.Atoi(f.Makes); err != nil || l.Makes < 0 {
+		f.Errors["makes"] = "Enter how many went in. Zero is fine."
+	} else if f.Errors["attempts"] == "" && l.Makes > l.Attempts {
 		f.Errors["makes"] = "You can't make more shots than you took."
 	}
 	if len(f.Errors) > 0 {
@@ -159,7 +154,7 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 
 	notice := "Entry saved."
 	if existing == nil {
-		notice = "Logged " + views.Counts(l) + " for " + player.Name + "."
+		notice = "Logged " + f.Makes + " of " + f.Attempts + " for " + player.Name + "."
 		err = s.db.CreateShot(r.Context(), u.ID, l)
 	} else {
 		err = s.db.UpdateShot(r.Context(), u.ID, l)
@@ -184,25 +179,6 @@ func (s *Server) cheer(r *http.Request, u *store.User, added store.ShotLog) stri
 	}
 	shots = slices.DeleteFunc(shots, func(l store.ShotLog) bool { return l.PlayerID != added.PlayerID })
 	return views.Cheer(stats.FeatsOf(shots, added, s.now().In(u.Location())))
-}
-
-// parseCount reads an optional number of shots. Blank is nil: not logged.
-func parseCount(s string, least int) (n *int, ok bool) {
-	if s == "" {
-		return nil, true
-	}
-	v, err := strconv.Atoi(s)
-	if err != nil || v < least || v > maxCount {
-		return nil, false
-	}
-	return &v, true
-}
-
-func countText(n *int) string {
-	if n == nil {
-		return ""
-	}
-	return strconv.Itoa(*n)
 }
 
 // takenAt reads the form's local date and time as a moment. When an edit

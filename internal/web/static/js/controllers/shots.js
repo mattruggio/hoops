@@ -1,7 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 
-// The shot form's quick-add buttons, and a live percentage when both numbers
-// are there.
+// The shot form's quick-add buttons and live percentage.
 export default class extends Controller {
   static targets = ["attempts", "makes", "percent"]
 
@@ -18,8 +17,6 @@ export default class extends Controller {
   check() {
     const attempts = this.attemptsTarget.valueAsNumber
     const makes = this.makesTarget.valueAsNumber
-    const blank = !this.attemptsTarget.value && !this.makesTarget.value
-    this.attemptsTarget.setCustomValidity(blank ? "Enter shots taken, shots made, or both." : "")
     this.makesTarget.setCustomValidity(makes > attempts ? "You can't make more shots than you took." : "")
     const ready = attempts > 0 && makes >= 0 && makes <= attempts
     this.percentTarget.hidden = !ready

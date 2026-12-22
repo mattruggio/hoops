@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -57,7 +58,11 @@ func (s *Server) requireUser(h userHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u := currentUser(r)
 		if u == nil {
-			redirect(w, r, "/login", views.Flash{Alert: "Please log in first."})
+			login := "/login"
+			if r.Method == http.MethodGet {
+				login += "?next=" + url.QueryEscape(r.URL.RequestURI())
+			}
+			redirect(w, r, login, views.Flash{Alert: "Please log in first."})
 			return
 		}
 		h(w, r, u)
@@ -134,7 +139,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
-	s.loginPage(w, r, http.StatusOK, views.LoginForm{})
+	s.loginPage(w, r, http.StatusOK, views.LoginForm{Next: localPath(r.URL.Query().Get("next"), "/")})
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, status int, f views.LoginForm) {
@@ -143,6 +148,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request, status int, f
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	username := strings.TrimSpace(r.PostFormValue("username"))
+	next := localPath(r.PostFormValue("next"), "/")
 	u, err := s.db.UserByUsername(r.Context(), username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, err)
@@ -153,14 +159,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		digest = decoyDigest()
 	}
 	if !passwordMatches(digest, r.PostFormValue("password")) || err != nil {
-		s.loginPage(w, r, http.StatusUnprocessableEntity, views.LoginForm{Username: username, Error: "Wrong username or password."})
+		s.loginPage(w, r, http.StatusUnprocessableEntity, views.LoginForm{Username: username, Next: next, Error: "Wrong username or password."})
 		return
 	}
 	if err := s.startSession(w, r, u.ID); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	redirect(w, r, "/", views.Flash{})
+	redirect(w, r, next, views.Flash{})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

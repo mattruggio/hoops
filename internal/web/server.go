@@ -59,12 +59,15 @@ func New(db *store.Store) (*Server, error) {
 	mux.HandleFunc("POST /contact", contactLimit.wrap(s.contact))
 
 	signedIn := func(pattern string, h userHandler) { mux.HandleFunc(pattern, s.requireUser(h)) }
+	signedIn("GET /players", s.players)
 	signedIn("GET /players/new", s.newPlayer)
 	signedIn("POST /players", s.createPlayer)
 	signedIn("GET /players/{id}", s.playerDashboard)
 	signedIn("GET /players/{id}/edit", s.editPlayer)
 	signedIn("POST /players/{id}", s.updatePlayer)
 	signedIn("POST /players/{id}/delete", s.deletePlayer)
+	signedIn("POST /players/{id}/follow", s.follow)
+	signedIn("POST /players/{id}/unfollow", s.unfollow)
 	signedIn("GET /shots", s.listShots)
 	signedIn("GET /shots/new", s.newShot)
 	signedIn("POST /shots", s.createShot)

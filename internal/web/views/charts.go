@@ -9,23 +9,36 @@ import (
 	"github.com/mattruggio/hoops/internal/stats"
 )
 
-// chart draws shots made or shots taken as bars with a trend line. It is
-// drawn in a box one unit wide per bucket and 100 tall, stretched to fit the
-// page. The trend keeps its width through non-scaling-stroke, and labels are
-// HTML around the box so text is never stretched.
+// metric is what a chart shows.
+type metric string
+
+const (
+	made    metric = "made"
+	taken   metric = "taken"
+	percent metric = "percent"
+)
+
+// chart draws one metric as bars with a trend line. It is drawn in a box one
+// unit wide per bar and 100 tall, stretched to fit the page. The trend keeps
+// its width through non-scaling-stroke, and labels are HTML around the box
+// so text is never stretched.
 type chart struct {
-	Name    string // "made" or "taken"
-	Buckets []stats.Bucket
+	Metric  metric
 	Unit    stats.Unit
+	Buckets []stats.Bucket
 	Max     int // value at the top edge
 }
 
-func newChart(name string, s stats.Series, unit stats.Unit) chart {
-	top := 0
-	for _, b := range s.Buckets {
-		top = max(top, b.N)
+func newChart(m metric, s stats.Summary) chart {
+	c := chart{m, s.Unit, s.Buckets, 100}
+	if m != percent {
+		top := 0.0
+		for _, b := range s.Buckets {
+			top = max(top, c.value(b.Total))
+		}
+		c.Max = niceMax(int(top))
 	}
-	return chart{name, s.Buckets, unit, niceMax(top)}
+	return c
 }
 
 // niceMax rounds up to an even 1, 2, 4, 6, or 8 times a power of ten, so
@@ -40,6 +53,33 @@ func niceMax(v int) int {
 	return 10 * unit
 }
 
+func (c chart) title() string {
+	switch c.Metric {
+	case made:
+		return "Shots made per " + string(c.Unit)
+	case taken:
+		return "Shots taken per " + string(c.Unit)
+	}
+	return "FG% per " + string(c.Unit)
+}
+
+func (c chart) value(t stats.Total) float64 {
+	switch c.Metric {
+	case made:
+		return float64(t.Made)
+	case taken:
+		return float64(t.Taken)
+	}
+	return t.Percent()
+}
+
+func (c chart) axis(v int) string {
+	if c.Metric == percent {
+		return fmt.Sprintf("%d%%", v)
+	}
+	return commas(v)
+}
+
 func num(v float64) string { return fmt.Sprintf("%.2f", v) }
 
 func (c chart) viewBox() string { return fmt.Sprintf("0 0 %d 100", len(c.Buckets)) }
@@ -51,11 +91,15 @@ func (c chart) trend() string {
 	var path strings.Builder
 	command := "M"
 	for i, b := range c.Buckets {
-		if !b.HasTrend {
+		if b.TrendUnits == 0 || c.Metric == percent && b.Trend.Taken == 0 {
 			command = "M"
 			continue
 		}
-		fmt.Fprintf(&path, "%s%.1f %.2f", command, float64(i)+0.5, c.y(b.Trend))
+		v := c.value(b.Trend)
+		if c.Metric != percent {
+			v /= float64(b.TrendUnits)
+		}
+		fmt.Fprintf(&path, "%s%.1f %.2f", command, float64(i)+0.5, c.y(v))
 		command = "L"
 	}
 	return path.String()
@@ -77,12 +121,12 @@ func (c chart) label(b stats.Bucket) string {
 
 func (c chart) detail(b stats.Bucket) string {
 	switch {
-	case b.Logged:
-		return fmt.Sprintf("%s: %s %s", c.label(b), commas(b.N), c.Name)
-	case b.Active:
-		return c.label(b) + ": not logged"
+	case b.Taken == 0:
+		return c.label(b) + ": no shots"
+	case c.Metric == percent:
+		return fmt.Sprintf("%s: %s (%s of %s)", c.label(b), percentText(b.Total), commas(b.Made), commas(b.Taken))
 	}
-	return c.label(b) + ": no shots"
+	return fmt.Sprintf("%s: %s %s", c.label(b), commas(int(c.value(b.Total))), c.Metric)
 }
 
 // ticks are the dates under the chart: its start, middle, and end.
