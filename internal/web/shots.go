@@ -38,7 +38,7 @@ func (s *Server) listShots(w http.ResponseWriter, r *http.Request, u *store.User
 	if n, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && n > 1 && n < 1_000_000 {
 		l.Page = n
 	}
-	page := views.Page{Title: "Shot log", Nav: "home"}
+	page := views.Page{Title: "All entries", Nav: "home"}
 	if l.Player != nil {
 		page.PlayerID = l.Player.ID
 	}
@@ -90,11 +90,11 @@ func (s *Server) shotPage(w http.ResponseWriter, r *http.Request, status int, u 
 		return
 	}
 	if len(players) == 0 {
-		redirect(w, r, "/players/new", views.Flash{Notice: "Add a player first, then log their shots."})
+		redirect(w, r, "/players/new", views.Flash{Notice: "Add a player first, then log their workouts."})
 		return
 	}
 	f.Players, f.TimeZone = players, u.TimeZone
-	page := views.Page{Title: "Log shots", Nav: "log"}
+	page := views.Page{Title: "Log entry", Nav: "log"}
 	if f.ID != 0 {
 		page.Title = "Edit entry"
 	}

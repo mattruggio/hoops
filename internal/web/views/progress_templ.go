@@ -67,7 +67,7 @@ func progress(path string, s stats.Summary, goal *stats.Goal, badges []stats.Bad
 			return templ_7745c5c3_Err
 		}
 		if s.ActiveDays == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<section class=\"card empty\"><h2>No shots here yet</h2><p>Try a longer date range, or get some shots up.</p></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<section class=\"card empty\"><h2>Nothing logged here yet</h2><p>Try a longer date range, or get to work and log it.</p></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

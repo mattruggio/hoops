@@ -16,7 +16,7 @@ templ Dashboard(d DashboardData) {
 	if len(d.Players) == 0 {
 		<section class="empty">
 			<h1>Build your roster</h1>
-			<p>Add a player, then log their shots to see how they're trending.</p>
+			<p>Add a player, then log their workouts to see how they're trending.</p>
 			<a class="button" href="/players/new">Add your first player</a>
 		</section>
 	} else {
@@ -35,10 +35,10 @@ templ Dashboard(d DashboardData) {
 					<a class="subtle" href={ templ.SafeURL(PlayerPath(d.Player.ID) + "/edit") }>Edit player</a>
 					<a class="subtle" href={ templ.SafeURL(PlayerPath(d.Player.ID) + "/edit#followers") }>{ plural(followerCount(d.Followers), "follower") }</a>
 				</div>
-				<a class="button" href={ templ.SafeURL(newShotPath(d.Player.ID)) }>Log shots</a>
+				<a class="button" href={ templ.SafeURL(newShotPath(d.Player.ID)) }>Log entry</a>
 			} else {
 				<h1>All players</h1>
-				<a class="button" href="/shots/new">Log shots</a>
+				<a class="button" href="/shots/new">Log entry</a>
 			}
 		</div>
 		if d.Player != nil && len(d.Player.Teams) > 0 {
@@ -132,7 +132,7 @@ templ roster(d DashboardData) {
 templ Shots(l ShotList) {
 	<div class="heading">
 		<div>
-			<h1>Shot log</h1>
+			<h1>All entries</h1>
 			if l.Player != nil {
 				<a class="subtle" href={ templ.SafeURL(PlayerPath(l.Player.ID)) }>{ l.Player.Name }</a>
 			} else {
@@ -140,9 +140,9 @@ templ Shots(l ShotList) {
 			}
 		</div>
 		if l.Player != nil {
-			<a class="button" href={ templ.SafeURL(newShotPath(l.Player.ID)) }>Log shots</a>
+			<a class="button" href={ templ.SafeURL(newShotPath(l.Player.ID)) }>Log entry</a>
 		} else {
-			<a class="button" href="/shots/new">Log shots</a>
+			<a class="button" href="/shots/new">Log entry</a>
 		}
 	</div>
 	<section class="card">

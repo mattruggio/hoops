@@ -489,7 +489,7 @@ func ShotEntry(f ShotForm) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if f.ID == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "Log shots")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "Log entry")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

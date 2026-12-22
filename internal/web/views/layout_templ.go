@@ -212,7 +212,7 @@ func Layout(p Page) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = navLink(newShotPath(p.PlayerID), "Log shots", "plus", p.Nav == "log").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = navLink(newShotPath(p.PlayerID), "Log", "plus", p.Nav == "log").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

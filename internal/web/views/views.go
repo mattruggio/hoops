@@ -38,7 +38,7 @@ type Flash struct {
 type Page struct {
 	Title    string
 	Nav      string // the active navigation item
-	PlayerID int64  // preselected by the Log shots button
+	PlayerID int64  // preselected by the Log button
 	User     *store.User
 	Assets   Assets
 	Flash    Flash

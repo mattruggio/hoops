@@ -46,7 +46,7 @@ templ Layout(p Page) {
 								<b class="unread">{ fmt.Sprint(p.User.Requests) }<span class="sr-only">{ " follow " + requestWord(p.User.Requests) }</span></b>
 							}
 						}
-						@navLink(newShotPath(p.PlayerID), "Log shots", "plus", p.Nav == "log")
+						@navLink(newShotPath(p.PlayerID), "Log", "plus", p.Nav == "log")
 						@navLink("/leaderboard", "Leaderboard", "trophy", p.Nav == "leaders")
 						@navLink("/account", "Account", "person", p.Nav == "account")
 					} else {
