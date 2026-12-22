@@ -14,8 +14,9 @@ const (
 	Approved     FollowStatus = "approved"
 )
 
-// PlayerCard is a player as other people see them. It leaves out teams,
-// which only the owner sees.
+// PlayerCard is a player as other people see them. Until the owner approves
+// the viewer it has only names: Number and AvatarVersion are empty. It never
+// has teams, which only the owner sees.
 type PlayerCard struct {
 	ID            int64
 	Name          string
@@ -32,13 +33,16 @@ type PlayerCard struct {
 func (p *PlayerCard) OwnerLocation() *time.Location { return location(p.OwnerTimeZone) }
 
 const (
-	cardColumns = `p.id, p.name, p.number, p.avatar_version, p.user_id, u.username, u.time_zone AS owner_time_zone,
+	cardColumns = `p.id, p.name, p.user_id,
+		CASE WHEN ` + visible + ` THEN p.number ELSE '' END AS number,
+		CASE WHEN ` + visible + ` THEN p.avatar_version ELSE '' END AS avatar_version,
+		 u.username, u.time_zone AS owner_time_zone,
 		coalesce((SELECT CASE WHEN f.approved_at IS NULL THEN 'requested' ELSE 'approved' END
 			FROM follows f WHERE f.user_id = $1 AND f.player_id = p.id), '') AS follow`
 
-	// visible matches players whose progress user $1 may see: their own, and
-	// those whose owner approved them. Every query for someone else's
-	// progress must include it.
+	// visible matches players user $1 may see in full: their own, and those
+	// whose owner approved them. Every query for more than the name of
+	// someone else's player must include it.
 	visible = `(p.user_id = $1 OR EXISTS (
 		SELECT FROM follows f WHERE f.user_id = $1 AND f.player_id = p.id AND f.approved_at IS NOT NULL))`
 )
@@ -51,7 +55,7 @@ func (s *Store) VisiblePlayer(ctx context.Context, viewerID, id int64) (PlayerCa
 }
 
 // SearchPlayers finds anyone's players by part of their name or their owner's
-// username. It is a preview: it says nothing about their progress.
+// username.
 func (s *Store) SearchPlayers(ctx context.Context, userID int64, query string, limit int) ([]PlayerCard, error) {
 	return many[PlayerCard](ctx, s, `
 		SELECT `+cardColumns+` FROM players p JOIN users u ON u.id = p.user_id

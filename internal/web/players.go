@@ -121,6 +121,11 @@ func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request, u *store.U
 		return
 	}
 	id, err := s.db.CreatePlayer(r.Context(), u.ID, p)
+	if errors.Is(err, store.ErrPlayerExists) {
+		errs["name"] = playerExists
+		s.playerPage(w, r, http.StatusUnprocessableEntity, p, errs)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -140,7 +145,13 @@ func (s *Server) updatePlayer(w http.ResponseWriter, r *http.Request, u *store.U
 		s.playerPage(w, r, http.StatusUnprocessableEntity, p, errs)
 		return
 	}
-	if err := s.db.UpdatePlayer(r.Context(), u.ID, p); err != nil {
+	err = s.db.UpdatePlayer(r.Context(), u.ID, p)
+	if errors.Is(err, store.ErrPlayerExists) {
+		errs["name"] = playerExists
+		s.playerPage(w, r, http.StatusUnprocessableEntity, p, errs)
+		return
+	}
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -158,6 +169,8 @@ func (s *Server) deletePlayer(w http.ResponseWriter, r *http.Request, u *store.U
 	}
 	redirect(w, r, "/", views.Flash{Notice: "Player deleted."})
 }
+
+const playerExists = "You already have a player with that name."
 
 var numberPattern = regexp.MustCompile(`^[0-9]{0,2}$`)
 

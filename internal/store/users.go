@@ -35,7 +35,7 @@ func (s *Store) CreateUser(ctx context.Context, username, digest, timeZone strin
 	u, err := one[User](ctx, s, `
 		INSERT INTO users AS u (username, password_digest, time_zone)
 		VALUES ($1, $2, $3) RETURNING `+userColumns, username, digest, timeZone)
-	return u, usernameErr(err)
+	return u, takenErr(err)
 }
 
 func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
@@ -43,7 +43,7 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (User, erro
 }
 
 func (s *Store) UpdateProfile(ctx context.Context, userID int64, username, timeZone string) error {
-	return usernameErr(s.change(ctx, `UPDATE users SET username = $2, time_zone = $3 WHERE id = $1`, userID, username, timeZone))
+	return takenErr(s.change(ctx, `UPDATE users SET username = $2, time_zone = $3 WHERE id = $1`, userID, username, timeZone))
 }
 
 // UpdatePassword also signs the user out everywhere but the session with

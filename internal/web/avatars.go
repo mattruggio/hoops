@@ -111,9 +111,9 @@ func (s *Server) userAvatar(w http.ResponseWriter, r *http.Request, u *store.Use
 	})
 }
 
-func (s *Server) playerAvatar(w http.ResponseWriter, r *http.Request, _ *store.User) {
+func (s *Server) playerAvatar(w http.ResponseWriter, r *http.Request, u *store.User) {
 	s.serveAvatar(w, r, func(ctx context.Context, id int64) ([]byte, error) {
-		return s.db.PlayerAvatar(ctx, id, r.URL.Query().Get("v"))
+		return s.db.PlayerAvatar(ctx, u.ID, id)
 	})
 }
 

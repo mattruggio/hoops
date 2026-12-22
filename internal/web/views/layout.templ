@@ -42,7 +42,7 @@ templ Layout(p Page) {
 						@navLink("/", "Home", "chart", p.Nav == "home")
 						@navLink("/players", "Players", "people", p.Nav == "players") {
 							if p.User.Requests > 0 {
-								<b class="count">{ fmt.Sprint(p.User.Requests) }<span class="sr-only"> follow { requestWord(p.User.Requests) }</span></b>
+								<b class="unread">{ fmt.Sprint(p.User.Requests) }<span class="sr-only">{ " follow " + requestWord(p.User.Requests) }</span></b>
 							}
 						}
 						@navLink(newShotPath(p.PlayerID), "Log shots", "plus", p.Nav == "log")

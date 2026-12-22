@@ -21,6 +21,7 @@ import (
 var (
 	ErrNotFound      = errors.New("store: not found")
 	ErrUsernameTaken = errors.New("store: username taken")
+	ErrPlayerExists  = errors.New("store: the user already has a player with that name")
 )
 
 //go:embed migrations/*.sql
@@ -96,10 +97,16 @@ func (s *Store) change(ctx context.Context, sql string, args ...any) error {
 	return err
 }
 
-func usernameErr(err error) error {
+// takenErr names the unique index a write ran into.
+func takenErr(err error) error {
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.ConstraintName == "users_username_key" {
-		return ErrUsernameTaken
+	if errors.As(err, &pg) {
+		switch pg.ConstraintName {
+		case "users_username_key":
+			return ErrUsernameTaken
+		case "players_user_id_name_key":
+			return ErrPlayerExists
+		}
 	}
 	return err
 }

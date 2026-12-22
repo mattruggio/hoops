@@ -111,7 +111,7 @@ templ PlayerForm(title string, p store.Player, errs Errors, followers []store.Fo
 			@field("teams", "Teams (optional)", "Put a comma between teams.", errs["teams"], templ.Attributes{
 				"value": strings.Join(p.Teams, ", "), "placeholder": "Team A, Team B", "autocomplete": "off", "autocapitalize": "words",
 			})
-			<p class="hint">People with an account can find this player by name, or by your username. You approve who sees their progress.</p>
+			<p class="hint">People with an account can find this player's name and your username. They see nothing else unless you approve them.</p>
 			<button class="button">Save player</button>
 		</form>
 		if p.ID != 0 {

@@ -58,7 +58,7 @@ func Players(d PlayersData) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(d.Requests) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section class=\"card\"><h2>Follow requests</h2><p class=\"hint\">Approve only people you know. They'll see this player's charts, totals, and badges.</p><ul class=\"entries\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section class=\"card\"><h2>Follow requests</h2><p class=\"hint\">Approve only people you know. They'll see this player's photo, number, charts, and badges.</p><ul class=\"entries\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -237,8 +237,8 @@ func Players(d PlayersData) templ.Component {
 	})
 }
 
-// playerRow is a preview of a player. It links to their progress only for
-// people who may see it.
+// playerRow is a player in a list. Until the viewer is approved it has only
+// names, and does not link to the profile.
 func playerRow(p store.PlayerCard, userID int64, back string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -740,7 +740,7 @@ func followersCard(p store.Player, followers []store.Follower) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(followers) == 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<p class=\"hint\">Nobody follows this player. People can find them by name or by your username, but only the ones you approve see any progress.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 63, "<p class=\"hint\">Nobody follows this player. People can find their name and ask, but only the ones you approve see anything else.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

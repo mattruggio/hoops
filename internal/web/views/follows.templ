@@ -35,7 +35,7 @@ templ Players(d PlayersData) {
 	if len(d.Requests) > 0 {
 		<section class="card">
 			<h2>Follow requests</h2>
-			<p class="hint">Approve only people you know. They'll see this player's charts, totals, and badges.</p>
+			<p class="hint">Approve only people you know. They'll see this player's photo, number, charts, and badges.</p>
 			<ul class="entries">
 				for _, f := range d.Requests {
 					<li class="follower">
@@ -100,8 +100,8 @@ templ Players(d PlayersData) {
 	}
 }
 
-// playerRow is a preview of a player. It links to their progress only for
-// people who may see it.
+// playerRow is a player in a list. Until the viewer is approved it has only
+// names, and does not link to the profile.
 templ playerRow(p store.PlayerCard, userID int64, back string) {
 	<li>
 		if p.UserID == userID || p.Follow == store.Approved {
@@ -181,7 +181,7 @@ templ followersCard(p store.Player, followers []store.Follower) {
 	<section class="card" id="followers">
 		<h2>Followers</h2>
 		if len(followers) == 0 {
-			<p class="hint">Nobody follows this player. People can find them by name or by your username, but only the ones you approve see any progress.</p>
+			<p class="hint">Nobody follows this player. People can find their name and ask, but only the ones you approve see anything else.</p>
 		} else {
 			<ul class="entries">
 				for _, f := range followers {

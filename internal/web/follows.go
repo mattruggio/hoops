@@ -54,7 +54,7 @@ func (s *Server) requestFollow(w http.ResponseWriter, r *http.Request, u *store.
 		s.fail(w, r, err)
 		return
 	}
-	redirect(w, r, localPath(r.PostFormValue("back"), "/players"), views.Flash{Notice: "Request sent. You'll see their progress once it's approved."})
+	redirect(w, r, localPath(r.PostFormValue("back"), "/players"), views.Flash{Notice: "Request sent. You'll see their full profile once it's approved."})
 }
 
 func (s *Server) unfollow(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -70,12 +70,12 @@ func (s *Server) unfollow(w http.ResponseWriter, r *http.Request, u *store.User)
 }
 
 func (s *Server) approveFollower(w http.ResponseWriter, r *http.Request, u *store.User) {
-	s.answerFollower(w, r, u, s.db.ApproveFollower, "Approved. They can see this player's progress now.")
+	s.answerFollower(w, r, u, s.db.ApproveFollower, "Approved. They can see this player's profile now.")
 }
 
 // removeFollower declines a request or takes back an approval.
 func (s *Server) removeFollower(w http.ResponseWriter, r *http.Request, u *store.User) {
-	s.answerFollower(w, r, u, s.db.RemoveFollower, "Done. They can't see this player's progress.")
+	s.answerFollower(w, r, u, s.db.RemoveFollower, "Done. They can't see this player's profile.")
 }
 
 type followerAnswer func(ctx context.Context, ownerID, playerID, followerID int64) error

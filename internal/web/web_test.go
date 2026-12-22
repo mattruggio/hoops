@@ -370,6 +370,17 @@ func TestPublicPages(t *testing.T) {
 	}
 }
 
+func TestPlayerNamesAreUniquePerUser(t *testing.T) {
+	a := newApp(t)
+	b := a.signup("matt", "UTC")
+	b.addPlayer("Jayson")
+	contains(t, b.post("/players", 422, "name", "JAYSON"), playerExists)
+	dee := b.addPlayer("Dee")
+	contains(t, b.post(fmt.Sprintf("/players/%d", dee), 422, "name", "Jayson"), playerExists)
+	b.post(fmt.Sprintf("/players/%d", dee), 200, "name", "DEE")
+	a.signup("nay", "UTC").addPlayer("Jayson")
+}
+
 func TestTeams(t *testing.T) {
 	a := newApp(t)
 	b := a.signup("matt", "UTC")
@@ -437,8 +448,9 @@ func TestFollowingTakesApproval(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
 	owner, fan := a.signup("Coach-Nay", "UTC"), a.signup("fan", "UTC")
-	owner.post("/players", 200, "name", "Star", "teams", "Secret Squad")
+	owner.post("/players", 200, "name", "Star", "number", "77", "teams", "Secret Squad")
 	star := value[int64](a, "SELECT id FROM players")
+	photo := regexp.MustCompile(`/avatars/players/\d+\?v=\w+`).FindString(owner.upload(fmt.Sprintf("/players/%d/avatar", star), testPhoto(t), 200))
 	other := owner.addPlayer("Other")
 	owner.logShots(star, "2026-01-05", "10:17", 50, 21, 200)
 	mine := fan.addPlayer("Mine")
@@ -454,8 +466,15 @@ func TestFollowingTakesApproval(t *testing.T) {
 		if got := names(fan.get("/leaderboard", 200)); got != "[Mine]" {
 			t.Errorf("%s, the leaderboard shows %s", when, got)
 		}
-		if got := names(fan.get("/players?q=star", 200)); got != "[Star?]" {
-			t.Errorf("%s, search shows %s, want a preview", when, got)
+		fan.get(photo, 404)
+		search := fan.get("/players?q=star", 200)
+		if got := names(search); got != "[Star?]" {
+			t.Errorf("%s, search shows %s, want only the name", when, got)
+		}
+		for _, page := range []string{search, fan.get("/players", 200)} {
+			if strings.Contains(page, ">77<") || strings.Contains(page, "/avatars/") {
+				t.Errorf("%s, a list shows Star's number or photo", when)
+			}
 		}
 		if strings.Contains(fan.get("/", 200), "Star") {
 			t.Errorf("%s, the dashboard shows Star", when)
@@ -472,15 +491,17 @@ func TestFollowingTakesApproval(t *testing.T) {
 
 	page := owner.get("/players", 200)
 	contains(t, page, "wants to follow Star")
-	contains(t, page, `<b class="count">1<`)
+	contains(t, page, `<b class="unread">1<`)
 	owner.post(follower+"/approve", 200)
-	if strings.Contains(owner.get("/", 200), `class="count"`) {
+	if strings.Contains(owner.get("/", 200), `class="unread"`) {
 		t.Error("an answered request is still counted")
 	}
 	page = fan.get(profile, 200)
-	for _, want := range []string{"Star", "Coach-Nay", "Shots made per day", "Next up: 100 made", "Unfollow"} {
+	for _, want := range []string{"Star", "Coach-Nay", "Shots made per day", "Next up: 100 made", "Unfollow", photo} {
 		contains(t, page, want)
 	}
+	fan.get(photo, 200)
+	contains(t, fan.get("/players", 200), photo)
 	for _, private := range []string{"Secret Squad", "10:17", "/edit"} {
 		if strings.Contains(page, private) {
 			t.Errorf("the profile shows followers %q", private)
@@ -658,9 +679,7 @@ func TestPlayerPhoto(t *testing.T) {
 	if src == "" {
 		t.Fatal("the player page does not show the photo")
 	}
-	contains(t, other.get("/players?q=jay", 200), src)
-	other.get(src, 200)
-	other.get(strings.TrimRight(src, "0123456789abcdef"), 404) // no photo without its version
+	other.get(src, 404)
 	contains(t, a.browser().get(src, 200), "Please log in first.")
 	contains(t, b.post(player, 200, "name", "Jayson"), src) // saving the profile keeps it
 	b.get(src, 200)

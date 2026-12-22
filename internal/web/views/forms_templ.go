@@ -421,7 +421,7 @@ func PlayerForm(title string, p store.Player, errs Errors, followers []store.Fol
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p class=\"hint\">People with an account can find this player by name, or by your username. You approve who sees their progress.</p><button class=\"button\">Save player</button></form>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<p class=\"hint\">People with an account can find this player's name and your username. They see nothing else unless you approve them.</p><button class=\"button\">Save player</button></form>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

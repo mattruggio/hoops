@@ -213,7 +213,7 @@ small {
   position: relative;
 }
 
-.count {
+.unread {
   min-width: 1.25rem;
   padding: 0 0.3rem;
   border-radius: 1rem;
@@ -253,7 +253,7 @@ body:not(.signed-in) .nav .icon {
     font-size: 0.75rem;
   }
 
-  .signed-in .count {
+  .signed-in .unread {
     position: absolute;
     top: 0.3rem;
     left: calc(50% + 0.4rem);
