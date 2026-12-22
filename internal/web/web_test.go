@@ -320,9 +320,9 @@ func TestExtras(t *testing.T) {
 		stored, says string
 	}{
 		{[]string{"pushups", "30"}, "null|30|null|", "Logged 30 push-ups for Jayson."},
-		{[]string{"pushups", "0", "dribble_min", "2"}, "null|0|120|", "0 push-ups, 2:00 dribble chairs"},
-		{[]string{"dribble_sec", "90"}, "null|null|90|", "1:30 dribble chairs"},
-		{[]string{"makes", "21", "dribble_min", "1", "dribble_sec", "5", "note", " Left hand\r\n<b>only</b> "}, "21|null|65|Left hand\n<b>only</b>", "Logged 21 made, 1:05 dribble chairs"},
+		{[]string{"pushups", "0", "dribble_min", "2"}, "null|0|120|", "0 push-ups, 2:00 wall-sit dribbles"},
+		{[]string{"dribble_sec", "90"}, "null|null|90|", "1:30 wall-sit dribbles"},
+		{[]string{"makes", "21", "dribble_min", "1", "dribble_sec", "5", "note", " Left hand\r\n<b>only</b> "}, "21|null|65|Left hand\n<b>only</b>", "Logged 21 made, 1:05 wall-sit dribbles"},
 	} {
 		page := log(200, tc.fields...)
 		if got := last(); got != tc.stored {
@@ -332,7 +332,7 @@ func TestExtras(t *testing.T) {
 	}
 	page := b.get("/shots", 200)
 	contains(t, page, "&lt;b&gt;only&lt;/b&gt;")
-	contains(t, page, "0 push-ups · 2:00 dribble chairs")
+	contains(t, page, "0 push-ups · 2:00 wall-sit dribbles")
 	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
 	if got := names(b.get("/leaderboard?board=taken", 200)); got != "[]" {
 		t.Errorf("push-ups put %s on the leaderboard", got)

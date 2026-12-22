@@ -168,7 +168,7 @@ func extras(l store.ShotLog) []string {
 		parts = append(parts, plural(*l.Pushups, "push-up"))
 	}
 	if n := l.DribbleSeconds; n != nil {
-		parts = append(parts, fmt.Sprintf("%d:%02d dribble chairs", *n/60, *n%60))
+		parts = append(parts, fmt.Sprintf("%d:%02d wall-sit dribbles", *n/60, *n%60))
 	}
 	return parts
 }

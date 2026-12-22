@@ -15,7 +15,7 @@ type ShotLog struct {
 	Attempts   *int
 	Makes      *int
 	Pushups    *int
-	// DribbleSeconds is time spent on dribble chairs.
+	// DribbleSeconds is time spent dribbling in a wall sit.
 	DribbleSeconds *int
 	Note           string
 }
