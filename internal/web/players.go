@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -172,19 +171,13 @@ func (s *Server) deletePlayer(w http.ResponseWriter, r *http.Request, u *store.U
 
 const playerExists = "You already have a player with that name."
 
-var numberPattern = regexp.MustCompile(`^[0-9]{0,2}$`)
-
 func playerParams(r *http.Request) (store.Player, views.Errors) {
 	p := store.Player{
-		Name:   strings.Join(strings.Fields(r.PostFormValue("name")), "-"),
-		Number: strings.TrimSpace(r.PostFormValue("number")),
-		Teams:  parseTeams(r.PostFormValue("teams")),
+		Name:  strings.Join(strings.Fields(r.PostFormValue("name")), "-"),
+		Teams: parseTeams(r.PostFormValue("teams")),
 	}
 	errs := views.Errors{}
 	checkName(errs, "name", p.Name)
-	if !numberPattern.MatchString(p.Number) {
-		errs["number"] = "Use one or two digits."
-	}
 	if len(p.Teams) > maxTeams {
 		errs["teams"] = "Use at most 20 teams."
 	}

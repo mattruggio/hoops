@@ -46,7 +46,7 @@ templ Layout(p Page) {
 							}
 						}
 						@navLink(newShotPath(p.PlayerID), "Log shots", "plus", p.Nav == "log")
-						@navLink("/leaderboard", "Leaders", "trophy", p.Nav == "leaders")
+						@navLink("/leaderboard", "Leaderboard", "trophy", p.Nav == "leaders")
 						@navLink("/account", "Account", "person", p.Nav == "account")
 					} else {
 						@navLink("/login", "Log in", "person", p.Nav == "login")
@@ -125,18 +125,12 @@ templ Message(title, text string) {
 	</section>
 }
 
-// playerBadge is a player's photo, or their number or initial without one.
+// playerBadge is a player's photo, or their initial without one.
 templ playerBadge(p store.Player) {
 	if p.AvatarVersion != "" {
-		<img class="jersey" src={ playerPhotoPath(p.ID, p.AvatarVersion) } alt="" loading="lazy"/>
+		<img class="face" src={ playerPhotoPath(p.ID, p.AvatarVersion) } alt="" loading="lazy"/>
 	} else {
-		<span class="jersey" aria-hidden="true">
-			if p.Number != "" {
-				{ p.Number }
-			} else {
-				{ initial(p.Name) }
-			}
-		</span>
+		<span class="face" aria-hidden="true">{ initial(p.Name) }</span>
 	}
 }
 

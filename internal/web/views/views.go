@@ -16,7 +16,8 @@ import (
 
 const (
 	// NamePattern and NameMax are the rule for usernames and player names.
-	NamePattern = `[A-Za-z0-9]+([-_][A-Za-z0-9]+)*`
+	// Browsers run the pattern too, and need the hyphen escaped.
+	NamePattern = `[A-Za-z0-9]+([_\-][A-Za-z0-9]+)*`
 	NameMax     = 30
 )
 

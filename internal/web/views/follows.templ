@@ -35,7 +35,7 @@ templ Players(d PlayersData) {
 	if len(d.Requests) > 0 {
 		<section class="card">
 			<h2>Follow requests</h2>
-			<p class="hint">Approve only people you know. They'll see this player's photo, number, charts, and badges.</p>
+			<p class="hint">Approve only people you know. They'll see this player's photo, charts, and badges.</p>
 			<ul class="entries">
 				for _, f := range d.Requests {
 					<li class="follower">
@@ -195,7 +195,7 @@ templ followersCard(p store.Player, followers []store.Follower) {
 }
 
 func cardPlayer(p store.PlayerCard) store.Player {
-	return store.Player{ID: p.ID, Name: p.Name, Number: p.Number, AvatarVersion: p.AvatarVersion}
+	return store.Player{ID: p.ID, Name: p.Name, AvatarVersion: p.AvatarVersion}
 }
 
 // ProfileData is someone else's player, as their followers see them.

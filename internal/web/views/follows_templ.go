@@ -58,7 +58,7 @@ func Players(d PlayersData) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if len(d.Requests) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section class=\"card\"><h2>Follow requests</h2><p class=\"hint\">Approve only people you know. They'll see this player's photo, number, charts, and badges.</p><ul class=\"entries\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<section class=\"card\"><h2>Follow requests</h2><p class=\"hint\">Approve only people you know. They'll see this player's photo, charts, and badges.</p><ul class=\"entries\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -787,7 +787,7 @@ func followersCard(p store.Player, followers []store.Follower) templ.Component {
 }
 
 func cardPlayer(p store.PlayerCard) store.Player {
-	return store.Player{ID: p.ID, Name: p.Name, Number: p.Number, AvatarVersion: p.AvatarVersion}
+	return store.Player{ID: p.ID, Name: p.Name, AvatarVersion: p.AvatarVersion}
 }
 
 // ProfileData is someone else's player, as their followers see them.

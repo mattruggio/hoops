@@ -463,7 +463,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
 	owner, fan := a.signup("Coach-Nay", "UTC"), a.signup("fan", "UTC")
-	owner.post("/players", 200, "name", "Star", "number", "77", "teams", "Secret Squad")
+	owner.post("/players", 200, "name", "Star", "teams", "Secret Squad")
 	star := value[int64](a, "SELECT id FROM players")
 	photo := regexp.MustCompile(`/avatars/players/\d+\?v=\w+`).FindString(owner.upload(fmt.Sprintf("/players/%d/avatar", star), testPhoto(t), 200))
 	other := owner.addPlayer("Other")
@@ -487,8 +487,8 @@ func TestFollowingTakesApproval(t *testing.T) {
 			t.Errorf("%s, search shows %s, want only the name", when, got)
 		}
 		for _, page := range []string{search, fan.get("/players", 200)} {
-			if strings.Contains(page, ">77<") || strings.Contains(page, "/avatars/") {
-				t.Errorf("%s, a list shows Star's number or photo", when)
+			if strings.Contains(page, "/avatars/") {
+				t.Errorf("%s, a list shows Star's photo", when)
 			}
 		}
 		if strings.Contains(fan.get("/", 200), "Star") {

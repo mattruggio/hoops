@@ -15,12 +15,11 @@ const (
 )
 
 // PlayerCard is a player as other people see them. Until the owner approves
-// the viewer it has only names: Number and AvatarVersion are empty. It never
-// has teams, which only the owner sees.
+// the viewer it has only names: AvatarVersion is empty. It never has teams,
+// which only the owner sees.
 type PlayerCard struct {
 	ID            int64
 	Name          string
-	Number        string
 	AvatarVersion string
 	UserID        int64 // the owner
 	Username      string
@@ -37,7 +36,6 @@ func (p *PlayerCard) OwnerLocation() *time.Location { return location(p.OwnerTim
 
 const (
 	cardColumns = `p.id, p.name, p.user_id,
-		CASE WHEN ` + visible + ` THEN p.number ELSE '' END AS number,
 		CASE WHEN ` + visible + ` THEN p.avatar_version ELSE '' END AS avatar_version,
 		 u.username, u.time_zone AS owner_time_zone,
 		coalesce((SELECT CASE WHEN f.approved_at IS NULL THEN 'requested' ELSE 'approved' END
