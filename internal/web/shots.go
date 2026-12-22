@@ -21,7 +21,8 @@ const (
 	timeLayout   = "15:04"
 )
 
-// listShots pages through every entry, or one player's with ?player=ID.
+// listShots pages through all of the user's entries, or with ?player=ID those
+// of one player, who may be someone else's that they follow.
 func (s *Server) listShots(w http.ResponseWriter, r *http.Request, u *store.User) {
 	players, err := s.db.Players(r.Context(), u.ID)
 	if err != nil {
@@ -31,19 +32,34 @@ func (s *Server) listShots(w http.ResponseWriter, r *http.Request, u *store.User
 	l := views.ShotList{Location: u.Location(), Page: 1}
 	if id := r.URL.Query().Get("player"); id != "" {
 		if l.Player = findPlayer(players, id); l.Player == nil {
-			s.notFound(w, r)
-			return
+			n, err := strconv.ParseInt(id, 10, 64)
+			if err != nil {
+				s.notFound(w, r)
+				return
+			}
+			card, err := s.db.VisiblePlayer(r.Context(), u.ID, n)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			l.Player, l.ReadOnly = &store.Player{ID: card.ID, Name: card.Handle()}, true
 		}
 	}
 	if n, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && n > 1 && n < 1_000_000 {
 		l.Page = n
 	}
 	page := views.Page{Title: "All entries", Nav: "home"}
+	var playerID int64
 	if l.Player != nil {
-		page.PlayerID = l.Player.ID
+		playerID = l.Player.ID
+	}
+	if l.ReadOnly {
+		page.Nav = "players"
+	} else {
+		page.PlayerID = playerID
 	}
 	// One extra row tells whether there is another page.
-	l.Shots, err = s.db.Shots(r.Context(), u.ID, page.PlayerID, shotsPerPage+1, (l.Page-1)*shotsPerPage)
+	l.Shots, err = s.db.Shots(r.Context(), u.ID, playerID, shotsPerPage+1, (l.Page-1)*shotsPerPage)
 	if err != nil {
 		s.fail(w, r, err)
 		return

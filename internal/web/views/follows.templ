@@ -4,15 +4,17 @@ import (
 	"fmt"
 	"github.com/mattruggio/hoops/internal/stats"
 	"github.com/mattruggio/hoops/internal/store"
+	"time"
 )
 
 // PlayersData is the page for finding, following, and approving.
 type PlayersData struct {
 	Query    string
 	TooShort bool
-	Results  []store.PlayerCard // for a query
-	Requests []store.Follower   // without one: waiting for this user's answer
-	Follows  []store.PlayerCard // without one: approved or asked for
+	Results  []store.PlayerCard     // for a query
+	Requests []store.Follower       // without one: waiting for this user's answer
+	Follows  []store.PlayerCard     // without one: approved or asked for
+	Totals   map[int64]stats.Totals // of the approved ones, for the last 30 days
 	UserID   int64
 	Path     string // this page, to come back to
 }
@@ -35,7 +37,7 @@ templ Players(d PlayersData) {
 	if len(d.Requests) > 0 {
 		<section class="card">
 			<h2>Follow requests</h2>
-			<p class="hint">Approve only people you know. They'll see this player's photo, charts, and badges.</p>
+			<p class="hint">Approve only people you know. They'll see this player's photo, charts, badges, and entries, including notes.</p>
 			<ul class="entries">
 				for _, f := range d.Requests {
 					<li class="follower">
@@ -73,9 +75,12 @@ templ Players(d PlayersData) {
 		<section class="card">
 			<h2>Following</h2>
 			if approved := d.follows(store.Approved); len(approved) > 0 {
+				<p class="hint">Last 30 days</p>
 				<ul class="entries">
 					for _, p := range approved {
-						@playerRow(p, d.UserID, d.Path)
+						@playerRow(p, d.UserID, d.Path) {
+							<small>{ totalsText(d.Totals[p.ID]) }</small>
+						}
 					}
 				</ul>
 			} else {
@@ -101,7 +106,9 @@ templ playerRow(p store.PlayerCard, userID int64, back string) {
 	<li>
 		if p.UserID == userID || p.Follow == store.Approved {
 			<a href={ templ.SafeURL(PlayerPath(p.ID)) }>
-				@playerPreview(p)
+				@playerPreview(p) {
+					{ children... }
+				}
 			</a>
 		} else {
 			<div class="preview">
@@ -120,6 +127,7 @@ templ playerPreview(p store.PlayerCard) {
 	@playerBadge(cardPlayer(p))
 	<span class="entry-main">
 		<strong><span class="owner">{ p.Username }/</span>{ p.Name }</strong>
+		{ children... }
 	</span>
 }
 
@@ -200,15 +208,16 @@ func cardPlayer(p store.PlayerCard) store.Player {
 
 // ProfileData is someone else's player, as their followers see them.
 type ProfileData struct {
-	Player  store.PlayerCard
-	Summary stats.Summary
-	Goal    *stats.Goal // nil without entries
-	Badges  []stats.BadgeFamily
+	Player   store.PlayerCard
+	Summary  stats.Summary
+	Goal     *stats.Goal // nil without entries
+	Badges   []stats.BadgeFamily
+	Recent   []store.ShotLog // newest first
+	Location *time.Location
 }
 
-// Profile shows a player's progress to an approved follower. Their entries
-// and teams stay with the owner: when and where a kid practices is nobody
-// else's business.
+// Profile shows an approved follower what the owner sees, minus teams and
+// anything that changes it.
 templ Profile(d ProfileData) {
 	<div class="heading">
 		@playerBadge(cardPlayer(d.Player))
@@ -219,6 +228,10 @@ templ Profile(d ProfileData) {
 		@followButton(d.Player, "/players")
 	</div>
 	@progress(PlayerPath(d.Player.ID), d.Summary, d.Goal, d.Badges)
+	if len(d.Recent) > 0 {
+		{{ player := cardPlayer(d.Player) }}
+		@latestEntries(d.Recent, &player, entryStyle{Location: d.Location, ReadOnly: true})
+	}
 }
 
 type Board struct {
@@ -233,13 +246,22 @@ func (b Board) path(board store.LeaderBoard, r stats.Range) string {
 	return fmt.Sprintf("/leaderboard?board=%s&range=%s", board, r)
 }
 
+func (b Board) total(l store.Leader) string {
+	if b.Board == store.WallSits {
+		return duration(l.Total)
+	}
+	return commas(l.Total)
+}
+
 templ Leaderboard(b Board) {
 	<div class="heading">
 		<h1>Leaderboard</h1>
 	</div>
 	<nav class="segments" aria-label="Rank by">
-		@segment(b.path(store.Made, b.Range), "Shots made", b.Board == store.Made)
-		@segment(b.path(store.Taken, b.Range), "Shots taken", b.Board == store.Taken)
+		@segment(b.path(store.Made, b.Range), "Made", b.Board == store.Made)
+		@segment(b.path(store.Taken, b.Range), "Taken", b.Board == store.Taken)
+		@segment(b.path(store.Pushups, b.Range), "Push-ups", b.Board == store.Pushups)
+		@segment(b.path(store.WallSits, b.Range), "Wall sits", b.Board == store.WallSits)
 	</nav>
 	<nav class="segments" aria-label="Date range">
 		for _, r := range stats.Ranges {
@@ -250,7 +272,7 @@ templ Leaderboard(b Board) {
 		if len(b.Leaders) == 0 {
 			<div class="empty">
 				<h2>Nobody yet</h2>
-				<p>Log some shots in this range to get on the board.</p>
+				<p>Log some in this range to get on the board.</p>
 			</div>
 		} else {
 			<ol class="entries leaders">
@@ -259,7 +281,7 @@ templ Leaderboard(b Board) {
 						<a href={ templ.SafeURL(PlayerPath(l.ID)) }>
 							<span class="rank">{ fmt.Sprint(i + 1) }</span>
 							@playerPreview(l.PlayerCard)
-							<strong class="entry-score">{ commas(l.Shots) }</strong>
+							<strong class="entry-score">{ b.total(l) }</strong>
 						</a>
 					</li>
 				}

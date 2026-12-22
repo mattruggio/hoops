@@ -230,34 +230,44 @@ templ entries(shots []store.ShotLog, d entryStyle) {
 	<ul class="entries">
 		for _, l := range shots {
 			<li>
-				<a href={ templ.SafeURL(fmt.Sprintf("/shots/%d/edit", l.ID)) }>
-					<span class="entry-main">
-						if d.ShowPlayer {
-							<strong>{ l.PlayerName }</strong>
-							<small>{ day(l.TakenAt, d.Location) } · { clock(l.TakenAt, d.Location) }</small>
-						} else {
-							{ day(l.TakenAt, d.Location) }
-							<small>{ clock(l.TakenAt, d.Location) }</small>
-						}
-						if more := extras(l); len(more) > 0 {
-							<small>{ strings.Join(more, " · ") }</small>
-						}
-						if l.Note != "" {
-							<small class="note">{ l.Note }</small>
-						}
-					</span>
-					<span class="entry-score">
-						if l.Makes != nil {
-							<span><strong>{ commas(*l.Makes) }</strong> made</span>
-						}
-						if l.Attempts != nil {
-							<span><strong>{ commas(*l.Attempts) }</strong> taken</span>
-						}
-					</span>
-					@icon("edit")
-					<span class="sr-only">Edit</span>
-				</a>
+				if d.ReadOnly {
+					<div class="preview">
+						@entry(l, d)
+					</div>
+				} else {
+					<a href={ templ.SafeURL(fmt.Sprintf("/shots/%d/edit", l.ID)) }>
+						@entry(l, d)
+						@icon("edit")
+						<span class="sr-only">Edit</span>
+					</a>
+				}
 			</li>
 		}
 	</ul>
+}
+
+templ entry(l store.ShotLog, d entryStyle) {
+	<span class="entry-main">
+		if d.ShowPlayer {
+			<strong>{ l.PlayerName }</strong>
+			<small>{ day(l.TakenAt, d.Location) } · { clock(l.TakenAt, d.Location) }</small>
+		} else {
+			{ day(l.TakenAt, d.Location) }
+			<small>{ clock(l.TakenAt, d.Location) }</small>
+		}
+		if more := extras(l); len(more) > 0 {
+			<small>{ strings.Join(more, " · ") }</small>
+		}
+		if l.Note != "" {
+			<small class="note">{ l.Note }</small>
+		}
+	</span>
+	<span class="entry-score">
+		if l.Makes != nil {
+			<span><strong>{ commas(*l.Makes) }</strong> made</span>
+		}
+		if l.Attempts != nil {
+			<span><strong>{ commas(*l.Attempts) }</strong> taken</span>
+		}
+	</span>
 }

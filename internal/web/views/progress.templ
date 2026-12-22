@@ -48,6 +48,20 @@ templ tiles(s stats.Summary) {
 		if s.Taken.Logged {
 			@seriesTiles("taken", s.Taken)
 		}
+		if s.Pushups.Logged {
+			@tile("Push-ups", commas(s.Pushups.N)) {
+				if s.Pushups.Previous.Logged {
+					@changeNote(countChange(s.Pushups.N, s.Pushups.Previous.N))
+				}
+			}
+		}
+		if s.WallSits.Logged {
+			@tile("Wall sits", duration(s.WallSits.N)) {
+				if s.WallSits.Previous.Logged {
+					@changeNote(durationChange(s.WallSits.N, s.WallSits.Previous.N))
+				}
+			}
+		}
 		@tile("Streak", plural(s.Streak, "day")) {
 			if s.Streak == 0 {
 				Log today to start one

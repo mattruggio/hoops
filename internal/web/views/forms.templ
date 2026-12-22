@@ -203,7 +203,7 @@ templ ShotEntry(f ShotForm) {
 						aria-describedby="note-note"
 					}
 				>{ f.Note }</textarea>
-				@fieldNote("note", "", f.Errors["note"])
+				@fieldNote("note", "Followers you approve can see this.", f.Errors["note"])
 			</div>
 			<div class="pair">
 				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})

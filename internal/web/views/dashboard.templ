@@ -10,6 +10,7 @@ import (
 type entryStyle struct {
 	Location   *time.Location
 	ShowPlayer bool
+	ReadOnly   bool
 }
 
 templ Dashboard(d DashboardData) {
@@ -53,13 +54,7 @@ templ Dashboard(d DashboardData) {
 			@roster(d)
 		}
 		if len(d.Recent) > 0 {
-			<section class="card">
-				<div class="card-head">
-					<h2>Latest entries</h2>
-					<a href={ templ.SafeURL(ShotList{Player: d.Player}.path(1)) }>See all</a>
-				</div>
-				@entries(d.Recent, entryStyle{Location: d.Location, ShowPlayer: d.Player == nil})
-			</section>
+			@latestEntries(d.Recent, d.Player, entryStyle{Location: d.Location, ShowPlayer: d.Player == nil})
 		}
 	}
 	if following := (PlayersData{Follows: d.Follows}).follows(store.Approved); len(following) > 0 {
@@ -72,13 +67,25 @@ templ Dashboard(d DashboardData) {
 				for _, p := range following {
 					<li>
 						<a href={ templ.SafeURL(PlayerPath(p.ID)) }>
-							@playerPreview(p)
+							@playerPreview(p) {
+								<small>{ totalsText(d.FollowTotals[p.ID]) }</small>
+							}
 						</a>
 					</li>
 				}
 			</ul>
 		</section>
 	}
+}
+
+templ latestEntries(shots []store.ShotLog, player *store.Player, style entryStyle) {
+	<section class="card">
+		<div class="card-head">
+			<h2>Latest entries</h2>
+			<a href={ templ.SafeURL(ShotList{Player: player}.path(1)) }>See all</a>
+		</div>
+		@entries(shots, style)
+	</section>
 }
 
 templ chip(href, label string, active bool) {
@@ -113,14 +120,7 @@ templ roster(d DashboardData) {
 							if len(p.Teams) > 0 {
 								<small>{ strings.Join(p.Teams, " · ") }</small>
 							}
-						</span>
-						<span class="entry-score">
-							if t := d.ByPlayer[p.ID].Made; t.Logged {
-								<span><strong>{ commas(t.N) }</strong> made</span>
-							}
-							if t := d.ByPlayer[p.ID].Taken; t.Logged {
-								<span><strong>{ commas(t.N) }</strong> taken</span>
-							}
+							<small>{ totalsText(d.ByPlayer[p.ID]) }</small>
 						</span>
 					</a>
 				</li>
@@ -139,7 +139,8 @@ templ Shots(l ShotList) {
 				<span class="subtle">All players</span>
 			}
 		</div>
-		if l.Player != nil {
+		if l.ReadOnly {
+		} else if l.Player != nil {
 			<a class="button" href={ templ.SafeURL(newShotPath(l.Player.ID)) }>Log entry</a>
 		} else {
 			<a class="button" href="/shots/new">Log entry</a>
@@ -149,7 +150,7 @@ templ Shots(l ShotList) {
 		if len(l.Shots) == 0 {
 			<p>No entries here.</p>
 		} else {
-			@entries(l.Shots, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil})
+			@entries(l.Shots, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil, ReadOnly: l.ReadOnly})
 		}
 	</section>
 	if l.Page > 1 || l.More {

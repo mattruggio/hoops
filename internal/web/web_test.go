@@ -335,8 +335,11 @@ func TestExtras(t *testing.T) {
 	contains(t, page, "0 push-ups · 2:00 wall sit")
 	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
 	if got := names(b.get("/leaderboard?board=taken", 200)); got != "[]" {
-		t.Errorf("push-ups put %s on the leaderboard", got)
+		t.Errorf("push-ups put %s on the board for shots taken", got)
 	}
+	contains(t, b.get("/leaderboard?board=pushups", 200), `<strong class="entry-score">30</strong>`)
+	contains(t, b.get("/leaderboard?board=wallsits", 200), `<strong class="entry-score">4:35</strong>`)
+	contains(t, b.get("/", 200), "21 made · 30 push-ups · 4:35 wall sits")
 
 	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT max(id) FROM shot_logs"))
 	form := b.get(entry+"/edit", 200)
@@ -519,7 +522,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 	star := value[int64](a, "SELECT id FROM players")
 	photo := regexp.MustCompile(`/avatars/players/\d+\?v=\w+`).FindString(owner.upload(fmt.Sprintf("/players/%d/avatar", star), testPhoto(t), 200))
 	other := owner.addPlayer("Other")
-	owner.logShots(star, "2026-01-05", "10:17", 50, 21, 200)
+	owner.post("/shots", 200, "player_id", fmt.Sprint(star), "date", "2026-01-05", "time", "10:17", "attempts", "50", "makes", "21", "pushups", "30", "wall_sit_sec", "90", "note", "Felt good")
 	mine := fan.addPlayer("Mine")
 	fan.logShots(mine, "2026-01-05", "10:00", 20, 10, 200)
 	fanID := value[int64](a, "SELECT id FROM users WHERE username = 'fan'")
@@ -530,6 +533,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 		t.Helper()
 		fan.get(profile, 404)
 		fan.get(profile+"/badges", 404)
+		fan.get(fmt.Sprintf("/shots?player=%d", star), 404)
 		if got := names(fan.get("/leaderboard", 200)); got != "[Mine]" {
 			t.Errorf("%s, the leaderboard shows %s", when, got)
 		}
@@ -569,10 +573,20 @@ func TestFollowingTakesApproval(t *testing.T) {
 	}
 	fan.get(photo, 200)
 	contains(t, fan.get("/players", 200), photo)
-	for _, private := range []string{"Secret Squad", "10:17", "/edit"} {
-		if strings.Contains(page, private) {
-			t.Errorf("the profile shows followers %q", private)
+	all := fan.get(fmt.Sprintf("/shots?player=%d", star), 200)
+	contains(t, all, "Coach-Nay/Star")
+	for _, page := range []string{page, all} {
+		for _, want := range []string{"10:17 AM", "30 push-ups · 1:30 wall sit", "Felt good"} {
+			contains(t, page, want)
 		}
+		for _, private := range []string{"Secret Squad", "/edit", "Log entry"} {
+			if strings.Contains(page, private) {
+				t.Errorf("followers see %q", private)
+			}
+		}
+	}
+	for _, path := range []string{"/", "/players"} {
+		contains(t, fan.get(path, 200), "21 made · 50 taken · 30 push-ups · 1:30 wall sits")
 	}
 	fan.get(profile+"/badges", 200)
 	fan.get(profile+"/edit", 404)

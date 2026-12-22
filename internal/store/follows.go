@@ -127,32 +127,59 @@ func (s *Store) RemoveFollower(ctx context.Context, ownerID, playerID, followerI
 
 type Leader struct {
 	PlayerCard
-	Shots int // made or taken, whichever the board ranks
+	Total int // of whichever number the board ranks
 }
 
 // LeaderBoard is which number a leaderboard ranks.
 type LeaderBoard string
 
 const (
-	Made  LeaderBoard = "made"
-	Taken LeaderBoard = "taken"
+	Made     LeaderBoard = "made"
+	Taken    LeaderBoard = "taken"
+	Pushups  LeaderBoard = "pushups"
+	WallSits LeaderBoard = "wallsits"
 )
 
-// Leaders ranks the user's own players and the ones they follow by shots
+var leaderColumns = map[LeaderBoard]string{
+	Made:     "l.makes",
+	Taken:    "l.attempts",
+	Pushups:  "l.pushups",
+	WallSits: "l.dribble_seconds",
+}
+
+// Valid reports whether there is such a leaderboard.
+func (b LeaderBoard) Valid() bool { return leaderColumns[b] != "" }
+
+// Leaders ranks the user's own players and the ones they follow by a total
 // since a moment (the zero time means ever).
 func (s *Store) Leaders(ctx context.Context, userID int64, board LeaderBoard, since time.Time, limit int) ([]Leader, error) {
-	column := "l.makes"
-	if board == Taken {
-		column = "l.attempts"
-	}
+	column := leaderColumns[board]
 	return many[Leader](ctx, s, `
-		SELECT `+cardColumns+`, sum(`+column+`) AS shots
+		SELECT `+cardColumns+`, sum(`+column+`) AS total
 		FROM shot_logs l
 		JOIN players p ON p.id = l.player_id
 		JOIN users u ON u.id = p.user_id
 		WHERE l.taken_at >= $2 AND `+visible+`
 		GROUP BY p.id, u.id
 		HAVING sum(`+column+`) > 0
-		ORDER BY shots DESC, p.id
+		ORDER BY total DESC, p.id
 		LIMIT $3`, userID, since, limit)
+}
+
+// PlayerTotals adds up one player's entries. A number is nil if none of them
+// logged it.
+type PlayerTotals struct {
+	PlayerID                                 int64
+	Attempts, Makes, Pushups, WallSitSeconds *int
+}
+
+// VisibleTotals adds up entries since a moment for each player the user owns
+// or follows.
+func (s *Store) VisibleTotals(ctx context.Context, userID int64, since time.Time) ([]PlayerTotals, error) {
+	return many[PlayerTotals](ctx, s, `
+		SELECT p.id AS player_id, sum(l.attempts) AS attempts, sum(l.makes) AS makes, sum(l.pushups) AS pushups,
+			sum(l.dribble_seconds) AS wall_sit_seconds
+		FROM shot_logs l JOIN players p ON p.id = l.player_id
+		WHERE l.taken_at >= $2 AND `+visible+`
+		GROUP BY p.id`, userID, since)
 }

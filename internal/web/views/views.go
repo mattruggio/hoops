@@ -74,6 +74,7 @@ type ShotForm struct {
 
 type ShotList struct {
 	Player   *store.Player // nil for all players
+	ReadOnly bool          // someone else's player
 	Shots    []store.ShotLog
 	Location *time.Location
 	Page     int
@@ -93,6 +94,8 @@ type DashboardData struct {
 	// user follows or asked to, for the all-players dashboard.
 	Followers []store.Follower
 	Follows   []store.PlayerCard
+	// FollowTotals covers the same range as Summary.
+	FollowTotals map[int64]stats.Totals
 }
 
 func PlayerPath(id int64) string { return fmt.Sprintf("/players/%d", id) }
@@ -168,9 +171,39 @@ func extras(l store.ShotLog) []string {
 		parts = append(parts, plural(*l.Pushups, "push-up"))
 	}
 	if n := l.WallSitSeconds; n != nil {
-		parts = append(parts, fmt.Sprintf("%d:%02d wall sit", *n/60, *n%60))
+		parts = append(parts, duration(*n)+" wall sit")
 	}
 	return parts
+}
+
+// totalsText adds up a player's numbers in one line, leaving out the ones
+// they never logged.
+func totalsText(t stats.Totals) string {
+	var parts []string
+	if t.Made.Logged {
+		parts = append(parts, commas(t.Made.N)+" made")
+	}
+	if t.Taken.Logged {
+		parts = append(parts, commas(t.Taken.N)+" taken")
+	}
+	if t.Pushups.Logged {
+		parts = append(parts, plural(t.Pushups.N, "push-up"))
+	}
+	if t.WallSits.Logged {
+		parts = append(parts, duration(t.WallSits.N)+" wall sits")
+	}
+	if len(parts) == 0 {
+		return "Nothing logged"
+	}
+	return strings.Join(parts, " · ")
+}
+
+// duration writes seconds as 1:05, or 1:02:05 from an hour up.
+func duration(seconds int) string {
+	if seconds >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
+	}
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
 // Cheer celebrates the best thing about a new entry.
@@ -223,6 +256,10 @@ func newChange(diff float64, text string) change {
 
 func countChange(now, before int) change {
 	return newChange(float64(now-before), commas(max(now-before, before-now)))
+}
+
+func durationChange(now, before int) change {
+	return newChange(float64(now-before), duration(max(now-before, before-now)))
 }
 
 func initial(s string) string {

@@ -702,7 +702,7 @@ func ShotEntry(f ShotForm) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = fieldNote("note", "", f.Errors["note"]).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = fieldNote("note", "Followers you approve can see this.", f.Errors["note"]).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

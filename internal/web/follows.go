@@ -33,6 +33,9 @@ func (s *Server) players(w http.ResponseWriter, r *http.Request, u *store.User) 
 		if d.Requests, err = s.db.FollowRequests(r.Context(), u.ID); err == nil {
 			d.Follows, err = s.db.Follows(r.Context(), u.ID)
 		}
+		if err == nil {
+			d.Totals, err = s.visibleTotals(r, u, stats.Month)
+		}
 	case utf8.RuneCountInString(d.Query) < minQuery:
 		d.TooShort = true
 	default:
@@ -106,11 +109,15 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, u *store.User) 
 		return
 	}
 	now := s.now().In(u.Location())
+	recent := slices.Clone(shots[max(0, len(shots)-recentShots):])
+	slices.Reverse(recent)
 	s.page(w, r, http.StatusOK, views.Page{Title: player.Name, Nav: "players"}, views.Profile(views.ProfileData{
-		Player:  player,
-		Summary: stats.Summarize(shots, stats.ParseRange(r.URL.Query().Get("range")), now),
-		Goal:    stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[player.ID]),
-		Badges:  stats.Badges(shots, now.In(player.OwnerLocation())),
+		Player:   player,
+		Summary:  stats.Summarize(shots, stats.ParseRange(r.URL.Query().Get("range")), now),
+		Goal:     stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[player.ID]),
+		Badges:   stats.Badges(shots, now.In(player.OwnerLocation())),
+		Recent:   recent,
+		Location: u.Location(),
 	}))
 }
 
@@ -143,12 +150,18 @@ func (s *Server) visiblePlayer(r *http.Request, u *store.User) (store.PlayerCard
 	return player, shots, err
 }
 
+// visibleTotals adds up the range for each player the user owns or follows.
+func (s *Server) visibleTotals(r *http.Request, u *store.User, rng stats.Range) (map[int64]stats.Totals, error) {
+	sums, err := s.db.VisibleTotals(r.Context(), u.ID, rng.Since(s.now().In(u.Location())))
+	return stats.FromStore(sums), err
+}
+
 // leaderboard ranks the user's own players with the ones they follow.
 func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request, u *store.User) {
 	q := r.URL.Query()
 	b := views.Board{Board: store.Made, Range: stats.ParseRange(q.Get("range")), UserID: u.ID}
-	if q.Get("board") == string(store.Taken) {
-		b.Board = store.Taken
+	if board := store.LeaderBoard(q.Get("board")); board.Valid() {
+		b.Board = board
 	}
 	var err error
 	b.Leaders, err = s.db.Leaders(r.Context(), u.ID, b.Board, b.Range.Since(s.now().In(u.Location())), leaderLimit)

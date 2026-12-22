@@ -927,7 +927,8 @@ progress::-moz-progress-bar {
 }
 
 .segments a {
-  flex: 1;
+  flex: 1 1 auto;
+  padding: 0 0.25rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -937,6 +938,12 @@ progress::-moz-progress-bar {
   font-size: 0.9375rem;
   font-weight: 600;
   text-decoration: none;
+}
+
+@media (max-width: 22.4rem) {
+  .segments a {
+    font-size: 0.8125rem;
+  }
 }
 
 .segments a[aria-current] {
@@ -1201,7 +1208,7 @@ progress::-moz-progress-bar {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .tiles:has(> :nth-child(5)) {
+  .tiles:has(> :nth-child(5)):not(:has(> :nth-child(7))) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 

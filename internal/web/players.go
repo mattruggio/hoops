@@ -55,6 +55,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *store.User
 		d.Followers, err = s.db.PlayerFollowers(r.Context(), u.ID, player.ID)
 	} else {
 		d.Follows, err = s.db.Follows(r.Context(), u.ID)
+		if err == nil {
+			d.FollowTotals, err = s.visibleTotals(r, u, rng)
+		}
 	}
 	if err != nil {
 		s.fail(w, r, err)
