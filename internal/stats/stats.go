@@ -161,11 +161,9 @@ type history struct {
 // Summarize needs the whole history: trends and comparisons look back past
 // the start of the range.
 func Summarize(shots []store.ShotLog, r Range, now time.Time) Summary {
-	h := history{days: map[time.Time]Totals{}, units: map[time.Time]Totals{}, unit: ByDay, today: calendarDay(now)}
+	h := history{days: byDay(shots, now), units: map[time.Time]Totals{}, unit: ByDay, today: calendarDay(now)}
 	first := h.today
-	for _, l := range shots {
-		d := calendarDay(l.TakenAt.In(now.Location()))
-		h.days[d] = h.days[d].plus(totalsOf(l))
+	for d := range h.days {
 		if d.Before(first) {
 			first = d
 		}
@@ -274,6 +272,15 @@ func ByPlayer(shots []store.ShotLog, r Range, now time.Time) map[int64]Totals {
 		}
 	}
 	return totals
+}
+
+func byDay(shots []store.ShotLog, now time.Time) map[time.Time]Totals {
+	days := map[time.Time]Totals{}
+	for _, l := range shots {
+		d := calendarDay(l.TakenAt.In(now.Location()))
+		days[d] = days[d].plus(totalsOf(l))
+	}
+	return days
 }
 
 // calendarDay is t's date as midnight UTC. UTC has no clock changes, so

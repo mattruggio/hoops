@@ -314,12 +314,13 @@ func TestLoggingIsCelebrated(t *testing.T) {
 	b.logShots(big, "2026-01-04", "10:00", 900, 900, 200)
 
 	page := b.logShots(id, "2026-01-05", "10:00", 40, 40, 200)
-	contains(t, page, "First one in the books.")
+	contains(t, page, "New badge: Day One!")
 	contains(t, page, "Next up: 100 made")
 	contains(t, b.logShots(id, "2026-01-06", "10:00", 10, 10, 200), "2 days in a row.")
 	contains(t, b.logShots(id, "2026-01-06", "11:00", 35, 35, 200), "New personal best: 45 made in a day!")
 	page = b.logShots(id, "2026-01-03", "10:00", 15, 15, 200)
-	contains(t, page, "100 shots made all time!")
+	contains(t, page, "New badges: Century Club and Getting Loose!")
+	contains(t, page, "Earns the Finding Rhythm badge")
 	contains(t, page, "Next up: 250 made")
 }
 
@@ -489,8 +490,12 @@ func TestSharedProfiles(t *testing.T) {
 	page = visitor.post("/login", 200, "username", "viewer", "password", "correct horse", "next", profile)
 	contains(t, page, "Next up: 100 made")
 
+	contains(t, viewer.get(profile+"/badges", 200), "79 to go")
+	contains(t, owner.get(profile+"/badges", 200), "Day One")
+
 	owner.post(profile, 200, "name", "Jayson")
 	viewer.get(profile, 404)
+	viewer.get(profile+"/badges", 404)
 	owner.get(profile, 200)
 }
 

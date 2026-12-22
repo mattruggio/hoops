@@ -15,11 +15,16 @@ type PlayerCard struct {
 	Shared        bool
 	UserID        int64 // the owner
 	Username      string
+	OwnerTimeZone string
 	Following     bool // by the viewer; false for their own players
 }
 
+// OwnerLocation is the owner's time zone, which decides what counts as a day
+// for badges. Otherwise a streak could look broken from another zone.
+func (p *PlayerCard) OwnerLocation() *time.Location { return location(p.OwnerTimeZone) }
+
 const cardColumns = `p.id, p.name, p.number, p.avatar_version, p.shared, p.user_id, u.username,
-	EXISTS (SELECT FROM follows f WHERE f.user_id = $1 AND f.player_id = p.id) AS following`
+	u.time_zone AS owner_time_zone, EXISTS (SELECT FROM follows f WHERE f.user_id = $1 AND f.player_id = p.id) AS following`
 
 // followed matches the players user $1 follows and may see: always their
 // own, and others while they are shared.

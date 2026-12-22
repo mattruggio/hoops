@@ -63,6 +63,7 @@ func New(db *store.Store) (*Server, error) {
 	signedIn("GET /players/new", s.newPlayer)
 	signedIn("POST /players", s.createPlayer)
 	signedIn("GET /players/{id}", s.playerDashboard)
+	signedIn("GET /players/{id}/badges", s.badges)
 	signedIn("GET /players/{id}/edit", s.editPlayer)
 	signedIn("POST /players/{id}", s.updatePlayer)
 	signedIn("POST /players/{id}/delete", s.deletePlayer)

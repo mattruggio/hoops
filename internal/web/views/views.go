@@ -81,7 +81,8 @@ type DashboardData struct {
 	Summary  stats.Summary
 	ByPlayer map[int64]stats.Totals
 	Recent   []store.ShotLog
-	Goal     *stats.Goal // one player's next milestone, nil without entries
+	Goal     *stats.Goal         // one player's next milestone, nil without entries
+	Badges   []stats.BadgeFamily // the player\'s, nil for all players
 	Location *time.Location
 	// Following is other people's players, on the all-players dashboard.
 	Following []store.PlayerCard
@@ -173,13 +174,15 @@ func Counts(l store.ShotLog) string {
 
 // Cheer celebrates the best thing about a new entry.
 func Cheer(f stats.Feats) string {
-	switch {
-	case f.Milestone > 0:
-		return fmt.Sprintf("That's %s shots %s all time!", commas(f.Milestone), f.Kind)
+	switch n := len(f.Badges); {
+	case n == 1:
+		return "New badge: " + f.Badges[0].Name + "!"
+	case n == 2:
+		return "New badges: " + f.Badges[0].Name + " and " + f.Badges[1].Name + "!"
+	case n > 2:
+		return fmt.Sprintf("New badges: %s, %s, and %d more!", f.Badges[0].Name, f.Badges[1].Name, n-2)
 	case f.BestDay > 0:
 		return fmt.Sprintf("New personal best: %s %s in a day!", commas(f.BestDay), f.Kind)
-	case f.First:
-		return "First one in the books. Now build on it."
 	case f.Streak > 1:
 		return fmt.Sprintf("That's %d days in a row. Keep it going!", f.Streak)
 	}

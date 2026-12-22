@@ -56,7 +56,33 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, u *store.User) 
 	now := s.now().In(u.Location())
 	d.Summary = stats.Summarize(shots, stats.ParseRange(r.URL.Query().Get("range")), now)
 	d.Goal = stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[id])
+	d.Badges = stats.Badges(shots, now.In(d.Player.OwnerLocation()))
 	s.page(w, r, http.StatusOK, views.Page{Title: d.Player.Name, Nav: "players"}, views.Profile(d))
+}
+
+// badges lists everything a player has earned and could earn next, for
+// anyone who may see the player.
+func (s *Server) badges(w http.ResponseWriter, r *http.Request, u *store.User) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	player, err := s.db.PlayerCard(r.Context(), u.ID, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	shots, err := s.db.PlayerShots(r.Context(), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page := views.Page{Title: player.Name + "'s badges", Nav: "players"}
+	if player.UserID == u.ID {
+		page.Nav, page.PlayerID = "home", player.ID
+	}
+	s.page(w, r, http.StatusOK, page, views.Badges(player, stats.Badges(shots, s.now().In(player.OwnerLocation()))))
 }
 
 func (s *Server) follow(w http.ResponseWriter, r *http.Request, u *store.User) {

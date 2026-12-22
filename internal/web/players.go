@@ -49,6 +49,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *store.User
 		}
 		shots = own
 		d.Goal = stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[player.ID])
+		d.Badges = stats.Badges(shots, now)
 	}
 	d.Summary = stats.Summarize(shots, rng, now)
 	if player == nil {

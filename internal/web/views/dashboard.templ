@@ -48,7 +48,7 @@ templ Dashboard(d DashboardData) {
 				}
 			</ul>
 		}
-		@progress(dashboardPath(d.Player, stats.Month), d.Summary, d.Goal)
+		@progress(dashboardPath(d.Player, stats.Month), d.Summary, d.Goal, d.Badges)
 		if d.Player == nil {
 			@roster(d)
 		}

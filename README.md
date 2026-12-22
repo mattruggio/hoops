@@ -22,7 +22,7 @@ export TEST_DATABASE_URL='postgres://postgres:postgres@localhost:54330/postgres?
 ## How it fits together
 
 - `internal/store`: every query, plus [goose](https://github.com/pressly/goose) migrations in `migrations/`, applied at boot. Queries on players and shots take the user's id, so nobody can reach another user's rows.
-- `internal/stats`: turns shot entries into totals, trends, streaks, and milestones, and finds what to celebrate about a new entry.
+- `internal/stats`: turns shot entries into totals, trends, streaks, and badges, and finds what to celebrate about a new entry.
 - `internal/web`: routes, forms, and sessions. Pages are [templ](https://templ.guide) components in `views/`; the charts are plain SVG.
 - `internal/avatar`: crops and shrinks uploaded photos of users and players. They are stored in Postgres, so the droplet's nightly database backups include them.
 
@@ -36,6 +36,7 @@ Rules worth knowing:
 - **Contact messages** are saved, not emailed. Staff read them at `/messages`, linked from their account page. To make someone staff: `UPDATE users SET staff = true WHERE lower(username) = 'their-name';`
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
 - **The leaderboard** is public and lists every player whose "Share stats" box is checked (the default). Visitors who are not logged in do not get photos, since many players are kids, and `robots.txt` keeps search engines off the page. There is one for shots made and one for shots taken.
+- **Badges** (`internal/stats/badges.go`) are worked out from the shot log, never stored, so correcting an entry corrects them. Days are the owner's days. Daily streaks stop at 30 because players need rest; longer consistency is rewarded by the week.
 - **Reps, not perfection:** the app never shows a shooting percentage. Shots taken and shots made are each optional, and an entry needs only one. A blank is stored as NULL, "not logged", never as 0.
 
 ## Deploy

@@ -17,8 +17,10 @@ type User struct {
 }
 
 // Location is the user's time zone, or UTC if this build does not know it.
-func (u *User) Location() *time.Location {
-	loc, err := time.LoadLocation(u.TimeZone)
+func (u *User) Location() *time.Location { return location(u.TimeZone) }
+
+func location(zone string) *time.Location {
+	loc, err := time.LoadLocation(zone)
 	if err != nil {
 		return time.UTC
 	}

@@ -16,7 +16,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		now := s.now().UTC()
 		shots := exampleShots(now)
 		goal := stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[0])
-		s.page(w, r, http.StatusOK, views.Page{Title: "Every shot counts", Nav: "home"}, views.Welcome(stats.Summarize(shots, stats.Month, now), goal))
+		s.page(w, r, http.StatusOK, views.Page{Title: "Every shot counts", Nav: "home"}, views.Welcome(stats.Summarize(shots, stats.Month, now), goal, stats.Badges(shots, now)))
 		return
 	}
 	players, err := s.db.Players(r.Context(), u.ID)

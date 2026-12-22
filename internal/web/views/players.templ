@@ -11,7 +11,8 @@ type ProfileData struct {
 	Player  store.PlayerCard
 	Summary stats.Summary
 	Goal    *stats.Goal // nil without entries
-	Path    string      // this page, to come back to after following
+	Badges  []stats.BadgeFamily
+	Path    string // this page, to come back to after following
 }
 
 // Profile shows a shared player's progress. Their entries and teams stay
@@ -25,15 +26,18 @@ templ Profile(d ProfileData) {
 		</div>
 		@followButton(d.Player, d.Path)
 	</div>
-	@progress(PlayerPath(d.Player.ID), d.Summary, d.Goal)
+	@progress(PlayerPath(d.Player.ID), d.Summary, d.Goal, d.Badges)
 }
 
 // progress is the part of a player's page that everyone sees.
-templ progress(path string, s stats.Summary, goal *stats.Goal) {
+templ progress(path string, s stats.Summary, goal *stats.Goal, badges []stats.BadgeFamily) {
 	if goal != nil {
 		<section class="card">
 			@goalBar(goal)
 		</section>
+	}
+	if len(badges) > 0 {
+		@badgeShelf(badges, path+"/badges")
 	}
 	<nav class="segments" aria-label="Date range">
 		for _, r := range stats.Ranges {

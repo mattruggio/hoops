@@ -28,20 +28,12 @@ func nextMilestone(n int) int {
 	return (n/step + 1) * step
 }
 
-// reached is the highest milestone passed going from before to after, or 0.
-func reached(before, after int) int {
-	highest := 0
-	for m := nextMilestone(before); m <= after; m = nextMilestone(m) {
-		highest = m
-	}
-	return highest
-}
-
 // Goal is a player's next all-time milestone.
 type Goal struct {
 	Kind   Kind
 	N      int
 	Target int
+	Badge  string // what reaching it earns, empty past the last badge
 }
 
 // NextGoal follows shots made, or shots taken for players who only log
@@ -49,59 +41,48 @@ type Goal struct {
 func NextGoal(allTime Totals) *Goal {
 	switch {
 	case allTime.Made.Logged:
-		return &Goal{Made, allTime.Made.N, nextMilestone(allTime.Made.N)}
+		return newGoal(Made, allTime.Made.N)
 	case allTime.Taken.Logged:
-		return &Goal{Taken, allTime.Taken.N, nextMilestone(allTime.Taken.N)}
+		return newGoal(Taken, allTime.Taken.N)
 	}
 	return nil
 }
 
+func newGoal(kind Kind, n int) *Goal {
+	g := &Goal{Kind: kind, N: n, Target: nextMilestone(n)}
+	for _, b := range newBadgeFamilies()[string(kind)].Badges {
+		if b.Target == g.Target {
+			g.Badge = b.Name
+		}
+	}
+	return g
+}
+
 // Feats is what a new entry achieved. Zero values mean it did not.
 type Feats struct {
-	First     bool // the player's first entry ever
-	Milestone int  // all-time total just reached
-	BestDay   int  // new record for one day
-	Kind      Kind // which number Milestone or BestDay counts
-	Streak    int  // days in a row, on the first entry of today
+	Badges  []EarnedBadge
+	BestDay int  // new record for one day
+	Kind    Kind // which number BestDay counts
+	Streak  int  // days in a row, on the first entry of today
 }
 
 // FeatsOf compares an entry just added with the rest of the player's
 // history, which includes it.
 func FeatsOf(shots []store.ShotLog, added store.ShotLog, now time.Time) Feats {
-	f := Feats{First: len(shots) == 1}
-	h := history{days: map[time.Time]Totals{}, today: calendarDay(now)}
+	f := Feats{Badges: newBadges(shots, added, now)}
+	h := history{days: byDay(shots, now), today: calendarDay(now)}
 	day := calendarDay(added.TakenAt.In(now.Location()))
-	var all Totals
-	sameDay := 0
-	for _, l := range shots {
-		d := calendarDay(l.TakenAt.In(now.Location()))
-		h.days[d] = h.days[d].plus(totalsOf(l))
-		all = all.plus(totalsOf(l))
-		if d.Equal(day) {
-			sameDay++
-		}
-	}
-	if day.Equal(h.today) && sameDay == 1 {
+	if day.Equal(h.today) && h.days[day] == totalsOf(added) {
 		f.Streak = h.streak()
 	}
 
-	kinds := []struct {
+	for _, k := range []struct {
 		kind Kind
 		pick func(Totals) Count
 	}{
 		{Made, func(t Totals) Count { return t.Made }},
 		{Taken, func(t Totals) Count { return t.Taken }},
-	}
-	for _, k := range kinds {
-		n := k.pick(totalsOf(added))
-		if total := k.pick(all).N; n.Logged {
-			if f.Milestone = reached(total-n.N, total); f.Milestone > 0 {
-				f.Kind = k.kind
-				return f
-			}
-		}
-	}
-	for _, k := range kinds {
+	} {
 		if !k.pick(totalsOf(added)).Logged {
 			continue
 		}
