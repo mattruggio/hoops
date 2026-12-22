@@ -167,7 +167,7 @@ templ ShotEntry(f ShotForm) {
 			<p class="hint">Fill in whatever you tracked and leave the rest blank.</p>
 			@countField("attempts", "Shots taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
 			@countField("makes", "Shots made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
-			<div class="pair">
+			<div class="pair extras">
 				@field("pushups", "Push-ups", "", f.Errors["pushups"], smallCount(f.Pushups, "10000", "0"))
 				<fieldset class="field">
 					<legend>Wall-sit dribbles</legend>
