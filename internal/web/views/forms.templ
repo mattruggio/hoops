@@ -165,30 +165,31 @@ templ ShotEntry(f ShotForm) {
 				@fieldNote("player_id", "", f.Errors["player_id"])
 			</div>
 			<p class="hint">Fill in whatever you tracked and leave the rest blank.</p>
-			@countField("attempts", "Shots taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
-			@countField("makes", "Shots made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
-			<div class="pair extras">
-				@field("pushups", "Push-ups", "", f.Errors["pushups"], smallCount(f.Pushups, "10000", "0"))
-				<fieldset class="field">
-					<legend>Wall sits</legend>
-					<div class="duration">
-						<label>
-							<input name="wall_sit_min" { smallCount(f.WallSitMin, "10000", "0")... }/>
-							min
-						</label>
-						<label>
-							<input name="wall_sit_sec" { smallCount(f.WallSitSec, "10000", "00")... }/>
-							sec
-						</label>
-					</div>
-					@fieldNote("wall_sit", "", f.Errors["wall_sit"])
-				</fieldset>
-			</div>
-			<div class="pair">
-				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})
-				@field("time", "Time", "", "", templ.Attributes{"type": "time", "value": f.Time, "required": true})
-			</div>
-			<p class="hint">Times are in { zoneName(f.TimeZone) }. <a href="/account">Change</a></p>
+			<fieldset class="group">
+				<legend>Shots</legend>
+				@countField("attempts", "Taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
+				@countField("makes", "Made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
+			</fieldset>
+			<fieldset class="group">
+				<legend>Conditioning</legend>
+				<div class="pair">
+					@field("pushups", "Push-ups", "", f.Errors["pushups"], smallCount(f.Pushups, "10000", "0"))
+					<fieldset class="field">
+						<legend>Wall sits</legend>
+						<div class="duration">
+							<label>
+								<input name="wall_sit_min" { smallCount(f.WallSitMin, "10000", "0")... }/>
+								min
+							</label>
+							<label>
+								<input name="wall_sit_sec" { smallCount(f.WallSitSec, "10000", "00")... }/>
+								sec
+							</label>
+						</div>
+						@fieldNote("wall_sit", "", f.Errors["wall_sit"])
+					</fieldset>
+				</div>
+			</fieldset>
 			<div class="field">
 				<label for="note">Note</label>
 				<textarea
@@ -204,6 +205,11 @@ templ ShotEntry(f ShotForm) {
 				>{ f.Note }</textarea>
 				@fieldNote("note", "", f.Errors["note"])
 			</div>
+			<div class="pair">
+				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})
+				@field("time", "Time", "", "", templ.Attributes{"type": "time", "value": f.Time, "required": true})
+			</div>
+			<p class="hint">Times are in { zoneName(f.TimeZone) }. <a href="/account">Change</a></p>
 			<button class="button">Save</button>
 		</form>
 		if f.ID != 0 {
