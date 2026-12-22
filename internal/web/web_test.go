@@ -295,7 +295,7 @@ func TestEitherCountMayBeLeftBlank(t *testing.T) {
 	}
 
 	// Reps, not perfection: no page of theirs shows a percentage.
-	for _, path := range []string{"/", fmt.Sprintf("/players/%d", id), "/shots", "/shots/new", "/leaderboard", "/players"} {
+	for _, path := range []string{"/", fmt.Sprintf("/players/%d", id), "/shots", "/shots/new", "/players", "/find"} {
 		if page := b.get(path, 200); strings.Contains(page, "FG%") || regexp.MustCompile(`\d%<`).MatchString(page) {
 			t.Errorf("%s shows a percentage", path)
 		}
@@ -335,16 +335,14 @@ func TestExtras(t *testing.T) {
 	contains(t, page, "<strong>0</strong> push-ups")
 	contains(t, page, "<strong>2:00</strong> wall sits")
 	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
-	if got := names(b.get("/leaderboard?board=taken", 200)); got != "[]" {
-		t.Errorf("push-ups put %s on the board for shots taken", got)
-	}
-	contains(t, b.get("/leaderboard?board=pushups", 200), `<strong class="entry-score">30</strong>`)
-	contains(t, b.get("/leaderboard?board=wallsits", 200), `<strong class="entry-score">4:35</strong>`)
+	contains(t, b.get("/players?board=taken", 200), "Not logged")
+	contains(t, b.get("/players?board=pushups", 200), `<strong class="entry-score">30</strong>`)
+	contains(t, b.get("/players?board=wallsits", 200), `<strong class="entry-score">4:35</strong>`)
 	contains(t, b.get("/", 200), "21 made · 30 push-ups · 4:35 wall sits")
 
 	a.srv.now = func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) }
-	contains(t, b.get("/leaderboard?board=pushups", 200), "/leaderboard?board=pushups&amp;range=all\">See all time")
-	contains(t, b.get("/leaderboard?board=pushups&range=all", 200), "Jayson")
+	contains(t, b.get("/players?board=pushups", 200), `/players?board=pushups&amp;range=all">See all time`)
+	contains(t, b.get("/players?board=pushups&range=all", 200), "Jayson")
 
 	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT max(id) FROM shot_logs"))
 	form := b.get(entry+"/edit", 200)
@@ -539,15 +537,15 @@ func TestFollowingTakesApproval(t *testing.T) {
 		fan.get(profile, 404)
 		fan.get(profile+"/badges", 404)
 		fan.get(fmt.Sprintf("/shots?player=%d", star), 404)
-		if got := names(fan.get("/leaderboard", 200)); got != "[Mine]" {
-			t.Errorf("%s, the leaderboard shows %s", when, got)
+		if got := names(fan.get("/players", 200)); got != "[Mine]" {
+			t.Errorf("%s, the players page shows %s", when, got)
 		}
 		fan.get(photo, 404)
-		search := fan.get("/players?q=star", 200)
+		search := fan.get("/find?q=star", 200)
 		if got := names(search); got != "[Star?]" {
 			t.Errorf("%s, search shows %s, want only the name", when, got)
 		}
-		for _, page := range []string{search, fan.get("/players", 200)} {
+		for _, page := range []string{search, fan.get("/find", 200)} {
 			if strings.Contains(page, "/avatars/") {
 				t.Errorf("%s, a list shows Star's photo", when)
 			}
@@ -560,12 +558,12 @@ func TestFollowingTakesApproval(t *testing.T) {
 	seesNothing("before asking")
 	fan.post(follower+"/approve", 404) // no approving oneself
 	owner.post(follower+"/approve", 404)
-	contains(t, fan.post(profile+"/follow", 200, "back", "/players?q=star"), "Cancel request")
+	contains(t, fan.post(profile+"/follow", 200, "back", "/find?q=star"), "Cancel request")
 	fan.post(profile+"/follow", 200) // twice is harmless
 	fan.post(follower+"/approve", 404)
 	seesNothing("after asking")
 
-	page := owner.get("/players", 200)
+	page := owner.get("/find", 200)
 	contains(t, page, "wants to follow Star")
 	contains(t, page, `<b class="unread">1<`)
 	owner.post(follower+"/approve", 200)
@@ -577,7 +575,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 		contains(t, page, want)
 	}
 	fan.get(photo, 200)
-	contains(t, fan.get("/players", 200), photo)
+	contains(t, fan.get("/find", 200), photo)
 	all := fan.get(fmt.Sprintf("/shots?player=%d", star), 200)
 	contains(t, all, "Coach-Nay/Star")
 	for _, page := range []string{page, all} {
@@ -590,13 +588,13 @@ func TestFollowingTakesApproval(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/", "/players"} {
+	for _, path := range []string{"/", "/find"} {
 		contains(t, fan.get(path, 200), "21 made · 50 taken · 30 push-ups · 1:30 wall sits")
 	}
 	fan.get(profile+"/badges", 200)
 	fan.get(profile+"/edit", 404)
-	if got := names(fan.get("/leaderboard", 200)); got != "[Star Mine]" {
-		t.Errorf("the leaderboard shows %s", got)
+	if got := names(fan.get("/players", 200)); got != "[Star Mine]" {
+		t.Errorf("the players page shows %s", got)
 	}
 	fan.get(fmt.Sprintf("/players/%d", other), 404) // approval is for one player
 
@@ -626,7 +624,7 @@ func TestOldFollowsNeedApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	fan.get(fmt.Sprintf("/players/%d", star), 404)
-	contains(t, owner.get("/players", 200), "wants to follow Star")
+	contains(t, owner.get("/find", 200), "wants to follow Star")
 }
 
 func TestPlayerSearch(t *testing.T) {
@@ -646,7 +644,7 @@ func TestPlayerSearch(t *testing.T) {
 		"e":          "[]", // too short, so nobody can browse everyone
 		"%3Cb%3Exyz": "[]",
 	} {
-		page := b.get("/players?q="+query, 200)
+		page := b.get("/find?q="+query, 200)
 		if got := names(page); got != want {
 			t.Errorf("searching %s finds %s, want %s", query, got, want)
 		}
@@ -654,12 +652,12 @@ func TestPlayerSearch(t *testing.T) {
 			t.Error("the query is not escaped")
 		}
 	}
-	for _, path := range []string{"/players?q=maya", "/leaderboard"} {
+	for _, path := range []string{"/find?q=maya", "/players"} {
 		contains(t, a.browser().get(path, 200), "Please log in first.")
 	}
 }
 
-func TestLeaderboardRanksEitherCount(t *testing.T) {
+func TestPlayersAreRanked(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC) }
 	b := a.signup("matt", "UTC")
@@ -669,9 +667,9 @@ func TestLeaderboardRanksEitherCount(t *testing.T) {
 	b.logShots(sharp, "2025-12-01", "10:00", 500, 400, 200)
 	b.post("/shots", 200, "player_id", fmt.Sprint(makesOnly), "date", "2026-06-09", "time", "10:00", "makes", "44")
 	for path, want := range map[string]string{
-		"/leaderboard":                       "[Sharp MakesOnly Volume]",
-		"/leaderboard?board=taken":           "[Volume Sharp]",
-		"/leaderboard?board=taken&range=all": "[Sharp Volume]",
+		"/players":                       "[Sharp MakesOnly Volume]",
+		"/players?board=taken":           "[Volume Sharp MakesOnly]",
+		"/players?board=taken&range=all": "[Sharp Volume MakesOnly]",
 	} {
 		if got := names(b.get(path, 200)); got != want {
 			t.Errorf("%s ranks %s, want %s", path, got, want)
@@ -691,7 +689,7 @@ func TestLoggingInReturnsToThePage(t *testing.T) {
 
 func TestLocalPath(t *testing.T) {
 	for path, want := range map[string]string{
-		"/players?q=a": "/players?q=a", "": "/x", "players": "/x", "//evil.example": "/x",
+		"/find?q=a": "/find?q=a", "": "/x", "players": "/x", "//evil.example": "/x",
 		`/\evil.example`: "/x", "/\t/evil.example": "/x", "https://evil.example": "/x", "javascript:alert(1)": "/x",
 	} {
 		if got := localPath(path, "/x"); got != want {

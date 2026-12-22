@@ -57,11 +57,11 @@ templ Dashboard(d DashboardData) {
 			@latestEntries(d.Recent, d.Player, entryStyle{Location: d.Location, ShowPlayer: d.Player == nil})
 		}
 	}
-	if following := (PlayersData{Follows: d.Follows}).follows(store.Approved); len(following) > 0 {
+	if following := (FindData{Follows: d.Follows}).follows(store.Approved); len(following) > 0 {
 		<section class="card">
 			<div class="card-head">
 				<h2>Following</h2>
-				<a href="/players">Find players</a>
+				<a href="/find">Find players</a>
 			</div>
 			<ul class="entries">
 				for _, p := range following {

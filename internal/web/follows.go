@@ -20,10 +20,10 @@ const (
 	minQuery = 2
 )
 
-// players is where people find players to follow, and answer those who ask to
+// find is where people find players to follow, and answer those who ask to
 // follow theirs.
-func (s *Server) players(w http.ResponseWriter, r *http.Request, u *store.User) {
-	d := views.PlayersData{Query: strings.TrimSpace(r.URL.Query().Get("q")), UserID: u.ID, Path: r.URL.RequestURI()}
+func (s *Server) find(w http.ResponseWriter, r *http.Request, u *store.User) {
+	d := views.FindData{Query: strings.TrimSpace(r.URL.Query().Get("q")), UserID: u.ID, Path: r.URL.RequestURI()}
 	if !validText(d.Query) {
 		d.Query = ""
 	}
@@ -45,7 +45,7 @@ func (s *Server) players(w http.ResponseWriter, r *http.Request, u *store.User) 
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, http.StatusOK, views.Page{Title: "Players", Nav: "players"}, views.Players(d))
+	s.page(w, r, http.StatusOK, views.Page{Title: "Find players", Nav: "find"}, views.Find(d))
 }
 
 func (s *Server) requestFollow(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -57,7 +57,7 @@ func (s *Server) requestFollow(w http.ResponseWriter, r *http.Request, u *store.
 		s.fail(w, r, err)
 		return
 	}
-	redirect(w, r, localPath(r.PostFormValue("back"), "/players"), views.Flash{Notice: "Request sent. You'll see their full profile once it's approved."})
+	redirect(w, r, localPath(r.PostFormValue("back"), "/find"), views.Flash{Notice: "Request sent. You'll see their full profile once it's approved."})
 }
 
 func (s *Server) unfollow(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -69,7 +69,7 @@ func (s *Server) unfollow(w http.ResponseWriter, r *http.Request, u *store.User)
 		s.fail(w, r, err)
 		return
 	}
-	redirect(w, r, localPath(r.PostFormValue("back"), "/players"), views.Flash{})
+	redirect(w, r, localPath(r.PostFormValue("back"), "/find"), views.Flash{})
 }
 
 func (s *Server) approveFollower(w http.ResponseWriter, r *http.Request, u *store.User) {
@@ -98,7 +98,7 @@ func (s *Server) answerFollower(w http.ResponseWriter, r *http.Request, u *store
 		s.fail(w, r, err)
 		return
 	}
-	redirect(w, r, localPath(r.PostFormValue("back"), "/players"), views.Flash{Notice: notice})
+	redirect(w, r, localPath(r.PostFormValue("back"), "/find"), views.Flash{Notice: notice})
 }
 
 // profile shows someone else's player to an approved follower.
@@ -156,10 +156,10 @@ func (s *Server) visibleTotals(r *http.Request, u *store.User, rng stats.Range) 
 	return stats.FromStore(sums), err
 }
 
-// leaderboard ranks the user's own players with the ones they follow.
-func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request, u *store.User) {
+// players ranks the user's own players with the ones they follow.
+func (s *Server) players(w http.ResponseWriter, r *http.Request, u *store.User) {
 	q := r.URL.Query()
-	b := views.Board{Board: store.Made, Range: stats.ParseRange(q.Get("range")), UserID: u.ID}
+	b := views.Board{Board: store.Made, Range: stats.ParseRange(q.Get("range")), UserID: u.ID, OnlyOwn: true}
 	if board := store.LeaderBoard(q.Get("board")); board.Valid() {
 		b.Board = board
 	}
@@ -169,6 +169,9 @@ func (s *Server) leaderboard(w http.ResponseWriter, r *http.Request, u *store.Us
 		s.fail(w, r, err)
 		return
 	}
-	b.OnlyOwn = !slices.ContainsFunc(b.Leaders, func(l store.Leader) bool { return l.UserID != u.ID })
-	s.page(w, r, http.StatusOK, views.Page{Title: "Leaderboard", Nav: "leaders"}, views.Leaderboard(b))
+	for _, l := range b.Leaders {
+		b.AnyLogged = b.AnyLogged || l.Total != nil
+		b.OnlyOwn = b.OnlyOwn && l.UserID == u.ID
+	}
+	s.page(w, r, http.StatusOK, views.Page{Title: "Players", Nav: "players"}, views.Players(b))
 }

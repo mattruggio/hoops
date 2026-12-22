@@ -127,10 +127,10 @@ func (s *Store) RemoveFollower(ctx context.Context, ownerID, playerID, followerI
 
 type Leader struct {
 	PlayerCard
-	Total int // of whichever number the board ranks
+	Total *int // of whichever number the board ranks, nil if never logged
 }
 
-// LeaderBoard is which number a leaderboard ranks.
+// LeaderBoard is which number the players page ranks by.
 type LeaderBoard string
 
 const (
@@ -147,22 +147,20 @@ var leaderColumns = map[LeaderBoard]string{
 	WallSits: "l.dribble_seconds",
 }
 
-// Valid reports whether there is such a leaderboard.
+// Valid reports whether there is such a ranking.
 func (b LeaderBoard) Valid() bool { return leaderColumns[b] != "" }
 
-// Leaders ranks the user's own players and the ones they follow by a total
-// since a moment (the zero time means ever).
+// Leaders lists all of the user's own players and the ones they follow,
+// ranked by a total since a moment (the zero time means ever).
 func (s *Store) Leaders(ctx context.Context, userID int64, board LeaderBoard, since time.Time, limit int) ([]Leader, error) {
-	column := leaderColumns[board]
 	return many[Leader](ctx, s, `
-		SELECT `+cardColumns+`, sum(`+column+`) AS total
-		FROM shot_logs l
-		JOIN players p ON p.id = l.player_id
+		SELECT `+cardColumns+`, sum(`+leaderColumns[board]+`) AS total
+		FROM players p
 		JOIN users u ON u.id = p.user_id
-		WHERE l.taken_at >= $2 AND `+visible+`
+		LEFT JOIN shot_logs l ON l.player_id = p.id AND l.taken_at >= $2
+		WHERE `+visible+`
 		GROUP BY p.id, u.id
-		HAVING sum(`+column+`) > 0
-		ORDER BY total DESC, p.id
+		ORDER BY coalesce(sum(`+leaderColumns[board]+`), 0) DESC, lower(p.name), p.id
 		LIMIT $3`, userID, since, limit)
 }
 

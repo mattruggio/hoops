@@ -201,8 +201,8 @@ func Dashboard(d DashboardData) templ.Component {
 				}
 			}
 		}
-		if following := (PlayersData{Follows: d.Follows}).follows(store.Approved); len(following) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<section class=\"card\"><div class=\"card-head\"><h2>Following</h2><a href=\"/players\">Find players</a></div><ul class=\"entries\">")
+		if following := (FindData{Follows: d.Follows}).follows(store.Approved); len(following) > 0 {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<section class=\"card\"><div class=\"card-head\"><h2>Following</h2><a href=\"/find\">Find players</a></div><ul class=\"entries\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

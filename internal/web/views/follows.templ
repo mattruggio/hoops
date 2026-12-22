@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// PlayersData is the page for finding, following, and approving.
-type PlayersData struct {
+// FindData is the page for finding, following, and approving.
+type FindData struct {
 	Query    string
 	TooShort bool
 	Results  []store.PlayerCard     // for a query
@@ -19,7 +19,7 @@ type PlayersData struct {
 	Path     string // this page, to come back to
 }
 
-func (d PlayersData) follows(status store.FollowStatus) []store.PlayerCard {
+func (d FindData) follows(status store.FollowStatus) []store.PlayerCard {
 	var players []store.PlayerCard
 	for _, p := range d.Follows {
 		if p.Follow == status {
@@ -29,10 +29,9 @@ func (d PlayersData) follows(status store.FollowStatus) []store.PlayerCard {
 	return players
 }
 
-templ Players(d PlayersData) {
+templ Find(d FindData) {
 	<div class="heading">
-		<h1>Players</h1>
-		<a class="button quiet" href="/players/new">Add player</a>
+		<h1>Find players</h1>
 	</div>
 	if len(d.Requests) > 0 {
 		<section class="card">
@@ -48,14 +47,14 @@ templ Players(d PlayersData) {
 			</ul>
 		</section>
 	}
-	<form class="search" action="/players" role="search">
+	<form class="search" action="/find" role="search">
 		<input type="search" name="q" value={ d.Query } required minlength="2" maxlength="60" placeholder="username/player" aria-label="Find a player to follow" autocomplete="off" autocapitalize="none" spellcheck="false"/>
 		<button class="button">Search</button>
 	</form>
 	if d.Query != "" {
 		<div class="heading">
 			<h2>Results for "{ d.Query }"</h2>
-			<a href="/players">Clear</a>
+			<a href="/find">Clear</a>
 		</div>
 		if d.TooShort {
 			<p class="hint">Type at least two letters.</p>
@@ -84,7 +83,7 @@ templ Players(d PlayersData) {
 					}
 				</ul>
 			} else {
-				<p class="hint">Nobody yet. Search for a player, then ask to follow them. Once you're approved, they join your leaderboard.</p>
+				<p class="hint">Nobody yet. Search for a player, then ask to follow them. Once you're approved, they show up under Players.</p>
 			}
 		</section>
 		if requested := d.follows(store.Requested); len(requested) > 0 {
@@ -235,27 +234,29 @@ templ Profile(d ProfileData) {
 }
 
 type Board struct {
-	Leaders []store.Leader
-	Board   store.LeaderBoard
-	Range   stats.Range
-	UserID  int64
-	OnlyOwn bool // nobody else's players are ranked
+	Leaders   []store.Leader
+	Board     store.LeaderBoard
+	Range     stats.Range
+	UserID    int64
+	OnlyOwn   bool // nobody else's players are listed
+	AnyLogged bool // someone has a number to rank
 }
 
 func (b Board) path(board store.LeaderBoard, r stats.Range) string {
-	return fmt.Sprintf("/leaderboard?board=%s&range=%s", board, r)
+	return fmt.Sprintf("/players?board=%s&range=%s", board, r)
 }
 
 func (b Board) total(l store.Leader) string {
 	if b.Board == store.WallSits {
-		return duration(l.Total)
+		return duration(*l.Total)
 	}
-	return commas(l.Total)
+	return commas(*l.Total)
 }
 
-templ Leaderboard(b Board) {
+templ Players(b Board) {
 	<div class="heading">
-		<h1>Leaderboard</h1>
+		<h1>Players</h1>
+		<a class="button quiet" href="/players/new">Add player</a>
 	</div>
 	<nav class="segments" aria-label="Rank by">
 		@segment(b.path(store.Made, b.Range), "Made", b.Board == store.Made)
@@ -268,37 +269,43 @@ templ Leaderboard(b Board) {
 			@segment(b.path(b.Board, r), rangeName(r), r == b.Range)
 		}
 	</nav>
-	<section class="card">
-		if len(b.Leaders) == 0 {
-			<div class="empty">
-				if b.Range == stats.AllTime {
-					<h2>Nobody yet</h2>
-					<p>Log some to get on the board.</p>
-				} else {
-					<h2>Nobody in the last { rangeName(b.Range) }</h2>
-					<p>There may be some from before that.</p>
-					<a class="button" href={ templ.SafeURL(b.path(b.Board, stats.AllTime)) }>See all time</a>
-				}
-			</div>
-		} else {
+	if len(b.Leaders) == 0 {
+		<section class="card empty">
+			<h2>Nobody yet</h2>
+			<p>Add a player of your own, or find one to follow.</p>
+			<a class="button" href="/players/new">Add player</a>
+		</section>
+	} else {
+		if !b.AnyLogged && b.Range != stats.AllTime {
+			<p class="hint">Nothing logged in the last { rangeName(b.Range) }. <a href={ templ.SafeURL(b.path(b.Board, stats.AllTime)) }>See all time</a></p>
+		}
+		<section class="card">
 			<ol class="entries leaders">
 				for i, l := range b.Leaders {
 					<li class={ templ.KV("mine", l.UserID == b.UserID) }>
 						<a href={ templ.SafeURL(PlayerPath(l.ID)) }>
-							<span class="rank">{ fmt.Sprint(i + 1) }</span>
+							<span class="rank">
+								if l.Total != nil && *l.Total > 0 {
+									{ fmt.Sprint(i + 1) }
+								}
+							</span>
 							@playerPreview(l.PlayerCard)
-							<strong class="entry-score">{ b.total(l) }</strong>
+							if l.Total != nil {
+								<strong class="entry-score">{ b.total(l) }</strong>
+							} else {
+								<small class="entry-score">Not logged</small>
+							}
 						</a>
 					</li>
 				}
 			</ol>
-		}
-	</section>
+		</section>
+	}
 	if b.OnlyOwn {
 		<section class="card empty">
 			<h2>Better with company</h2>
 			<p>Follow a teammate or a friend to see them here too.</p>
-			<a class="button" href="/players">Find players</a>
+			<a class="button" href="/find">Find players</a>
 		</section>
 	} else {
 		<p class="hint">Your players and the ones you follow. Only you see this list.</p>
