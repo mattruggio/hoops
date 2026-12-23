@@ -17,7 +17,7 @@ templ Layout(p Page) {
 				Hoops
 			</title>
 			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-			<meta name="description" content="Every shot counts. Track the shots you put up in the gym and watch the work add up."/>
+			<meta name="description" content="Every shot counts. Track the shots you make in the gym and watch the work add up."/>
 			<meta name="theme-color" content="#f6efe3" media="(prefers-color-scheme: light)"/>
 			<meta name="theme-color" content="#17130f" media="(prefers-color-scheme: dark)"/>
 			<meta name="apple-mobile-web-app-title" content="Hoops"/>
@@ -255,13 +255,15 @@ templ entry(l store.ShotLog, d entryStyle) {
 			{ day(l.TakenAt, d.Location) }
 			<small>{ clock(l.TakenAt, d.Location) }</small>
 		}
+		if Counts(l) == "" {
+			<small>No makes logged</small>
+		}
 	</span>
 	if l.Note != "" {
 		<small class="note">{ l.Note }</small>
 	}
 	<span class="entry-score">
 		@entryNumber(l.Makes, commas, "made")
-		@entryNumber(l.Attempts, commas, "taken")
 		@entryNumber(l.Pushups, commas, "push-ups")
 		@entryNumber(l.WallSitSeconds, duration, "wall sits")
 	</span>

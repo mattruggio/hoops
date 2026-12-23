@@ -1,6 +1,6 @@
 # Hoops
 
-Track every shot. Create players, log how many shots they took, made, or both, and watch the trends. A mobile-first web app: one Go binary that renders pages on the server, with Turbo and a few Stimulus controllers on top, backed by Postgres.
+Every shot counts. Create players, log how many shots they made, and watch the trends. A mobile-first web app: one Go binary that renders pages on the server, with Turbo and a few Stimulus controllers on top, backed by Postgres.
 
 ## Develop
 
@@ -35,9 +35,9 @@ Rules worth knowing:
 - **Nothing is public.** People with an account can search for a player on the Find page (at least two letters, no browsing) and see only the player's name and their owner's username, which together are unique. Everything else, including the photo, takes the owner's approval, for each person and each player, and the owner can remove a follower at any time. Approved followers see everything the owner does except teams, and can change nothing. A follow without `approved_at` is an unanswered request.
 - **Contact messages** are saved, not emailed. Staff read them at `/messages`, linked from their account page. To make someone staff: `UPDATE users SET staff = true WHERE lower(username) = 'their-name';`
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
-- **The Players page** ranks your own players with the ones you follow, by shots made, shots taken, push-ups, or time in wall sits.
+- **The Players page** ranks your own players with the ones you follow, by shots made, push-ups, or time in wall sits.
 - **Badges** (`internal/stats/badges.go`) are worked out from the shot log, never stored, so correcting an entry corrects them. Days are the owner's days. Daily streaks stop at 30 because players need rest; longer consistency is rewarded by the week.
-- **Reps, not perfection:** the app never shows a shooting percentage. Every number is optional: shots taken, shots made, push-ups, and wall sits (stored in seconds). An entry needs only one. Any of them counts toward streaks. A blank is stored as NULL, "not logged", never as 0.
+- **Reps, not perfection:** the app never shows a shooting percentage. Shots made is the only shooting number; shots taken are not tracked (`shot_logs.attempts` is left over from when they were, and unused). Every number is optional: shots made, push-ups, and wall sits (stored in seconds). An entry needs only one. Any of them counts toward streaks. A blank is stored as NULL, "not logged", never as 0.
 
 ## Deploy
 

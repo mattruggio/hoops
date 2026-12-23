@@ -260,7 +260,6 @@ templ Players(b Board) {
 	</div>
 	<nav class="segments" aria-label="Rank by">
 		@segment(b.path(store.Made, b.Range), "Made", b.Board == store.Made)
-		@segment(b.path(store.Taken, b.Range), "Taken", b.Board == store.Taken)
 		@segment(b.path(store.Pushups, b.Range), "Push-ups", b.Board == store.Pushups)
 		@segment(b.path(store.WallSits, b.Range), "Wall sits", b.Board == store.WallSits)
 	</nav>

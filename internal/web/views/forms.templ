@@ -167,8 +167,7 @@ templ ShotEntry(f ShotForm) {
 			<p class="hint">Fill in whatever you tracked and leave the rest blank.</p>
 			<fieldset class="group">
 				<legend>Shots</legend>
-				@countField("attempts", "Taken", f.Attempts, f.Errors["attempts"], "1", []int{1, 10, 25})
-				@countField("makes", "Made", f.Makes, f.Errors["makes"], "0", []int{1, 5, 10})
+				@countField("makes", "Made", f.Makes, f.Errors["makes"], []int{1, 5, 10})
 			</fieldset>
 			<fieldset class="group">
 				<legend>Conditioning</legend>
@@ -230,16 +229,16 @@ func smallCount(value, most, placeholder string) templ.Attributes {
 
 // countField is a number input with buttons that add to it, for sweaty
 // thumbs.
-templ countField(name, label, value, problem, least string, steps []int) {
+templ countField(name, label, value, problem string, steps []int) {
 	<div class="count">
 		@field(name, label, "", problem, templ.Attributes{
-			"type": "number", "inputmode": "numeric", "min": least, "max": "10000", "step": "1", "value": value,
+			"type": "number", "inputmode": "numeric", "min": "0", "max": "10000", "step": "1", "value": value,
 			"autocomplete": "off", "placeholder": "Not logged",
 			"data-shots-target": name, "data-action": "shots#check",
 		})
 		<div class="steps">
 			for _, n := range steps {
-				<button type="button" data-action="shots#add" data-shots-field-param={ name } data-shots-by-param={ fmt.Sprint(n) } aria-label={ fmt.Sprintf("Add %d to %s", n, label) }>+{ fmt.Sprint(n) }</button>
+				<button type="button" data-action="shots#add" data-shots-by-param={ fmt.Sprint(n) } aria-label={ fmt.Sprintf("Add %d to %s", n, label) }>+{ fmt.Sprint(n) }</button>
 			}
 		</div>
 	</div>

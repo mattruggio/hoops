@@ -9,7 +9,6 @@
   --muted: #6f5f4f;
   --accent: #bf4413;
   --on-accent: #fff;
-  --taken: #a8794a;
   --trend: #1f6f78;
   --good: #2b6e3f;
   --bad: #b3261e;
@@ -25,7 +24,6 @@
     --muted: #b5a48f;
     --accent: #ff8a4c;
     --on-accent: #23120a;
-    --taken: #c39a6b;
     --trend: #6fd0da;
     --good: #7fd09a;
     --bad: #ff8f85;
@@ -638,10 +636,6 @@ form.danger {
   font-weight: 800;
 }
 
-.taken .medal {
-  --metal: #8a5a2b;
-}
-
 .days .medal {
   --metal: #2b6e3f;
 }
@@ -1065,10 +1059,6 @@ progress::-moz-progress-bar {
   fill: var(--accent);
 }
 
-.taken .bar {
-  fill: var(--taken);
-}
-
 .plot .trend {
   stroke: var(--trend);
   stroke-width: 3;
@@ -1296,7 +1286,7 @@ progress::-moz-progress-bar {
 
   .entry .entry-score {
     display: grid;
-    grid-template-columns: repeat(4, 5.25rem);
+    grid-template-columns: repeat(3, 5.25rem);
     align-items: center;
     color: var(--muted);
     font-size: 0.8125rem;

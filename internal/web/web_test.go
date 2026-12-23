@@ -136,17 +136,9 @@ func (b *browser) addPlayer(name string) int64 {
 	return value[int64](b.a, "SELECT max(id) FROM players")
 }
 
-func (b *browser) logShots(player int64, date, clock string, attempts, makes, status int) string {
+func (b *browser) logShots(player int64, date, clock string, makes, status int) string {
 	b.a.t.Helper()
-	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", date, "time", clock,
-		"attempts", fmt.Sprint(attempts), "makes", fmt.Sprint(makes))
-}
-
-// logCounts logs an entry with either number left blank.
-func (b *browser) logCounts(player int64, attempts, makes string, status int) string {
-	b.a.t.Helper()
-	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", "2026-01-05", "time", "10:00",
-		"attempts", attempts, "makes", makes)
+	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", date, "time", clock, "makes", fmt.Sprint(makes))
 }
 
 func contains(t *testing.T, body, want string) {
@@ -221,7 +213,7 @@ func TestShotTimesFollowTheUsersZone(t *testing.T) {
 	contains(t, form, `value="2026-11-01"`)
 	contains(t, form, `value="21:30"`)
 
-	b.logShots(id, "2026-10-31", "18:05", 40, 22, 200)
+	b.logShots(id, "2026-10-31", "18:05", 22, 200)
 	stored := value[time.Time](a, "SELECT taken_at FROM shot_logs")
 	if want := time.Date(2026, 10, 31, 23, 5, 0, 0, time.UTC); !stored.Equal(want) {
 		t.Errorf("stored %v, want %v", stored.UTC(), want)
@@ -238,8 +230,8 @@ func TestShotTimesFollowTheUsersZone(t *testing.T) {
 		t.Fatal(err)
 	}
 	shot := value[int64](a, "SELECT id FROM shot_logs")
-	b.post(fmt.Sprintf("/shots/%d", shot), 200, "player_id", fmt.Sprint(id), "date", "2026-11-01", "time", "01:30", "attempts", "41", "makes", "22")
-	if got := value[time.Time](a, "SELECT taken_at FROM shot_logs WHERE attempts = 41"); !got.Equal(second) {
+	b.post(fmt.Sprintf("/shots/%d", shot), 200, "player_id", fmt.Sprint(id), "date", "2026-11-01", "time", "01:30", "makes", "23")
+	if got := value[time.Time](a, "SELECT taken_at FROM shot_logs WHERE makes = 23"); !got.Equal(second) {
 		t.Errorf("edit moved the entry to %v, want %v", got.UTC(), second)
 	}
 }
@@ -249,53 +241,44 @@ func TestShotValidation(t *testing.T) {
 	b := a.signup("matt", "UTC")
 	contains(t, b.get("/shots/new", 200), "Add a player first")
 	id := b.addPlayer("Jayson")
-	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, 11, 422), "more shots than you took")
-	contains(t, b.logShots(id, "2026-01-05", "10:00", 0, 0, 422), "Use a number from 1")
-	contains(t, b.logShots(id, "2026-01-05", "10:00", 10, -1, 422), "Use a number from 0")
-	contains(t, b.logCounts(id, "", "", 422), "Enter at least one number.")
-	contains(t, b.logCounts(id, "ten", "", 422), "Use a number from 1")
-	contains(t, b.logShots(id, "2999-01-05", "10:00", 10, 5, 422), "already happened")
-	contains(t, b.logShots(id, "01/05/2026", "10:00", 10, 5, 422), "date and time")
-	contains(t, b.logShots(id+1, "2026-01-05", "10:00", 10, 5, 422), "Choose a player")
+	contains(t, b.logShots(id, "2026-01-05", "10:00", -1, 422), "Use a number from 0")
+	for makes, problem := range map[string]string{"": "Enter at least one number.", "ten": "Use a number from 0"} {
+		contains(t, b.post("/shots", 422, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "makes", makes), problem)
+	}
+	contains(t, b.logShots(id, "2999-01-05", "10:00", 5, 422), "already happened")
+	contains(t, b.logShots(id, "01/05/2026", "10:00", 5, 422), "date and time")
+	contains(t, b.logShots(id+1, "2026-01-05", "10:00", 5, 422), "Choose a player")
 	if n := value[int](a, "SELECT count(*) FROM shot_logs"); n != 0 {
 		t.Errorf("%d invalid entries were saved", n)
 	}
 }
 
-func TestEitherCountMayBeLeftBlank(t *testing.T) {
+// Entries from when shots taken were tracked still have them stored.
+func TestShotsTakenAreGone(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
 	b := a.signup("matt", "UTC")
 	id := b.addPlayer("Jayson")
-	counts := func() string {
-		return value[string](a, "SELECT string_agg(coalesce(attempts::text, 'null') || '/' || coalesce(makes::text, 'null'), ' ' ORDER BY id) FROM shot_logs")
+	if _, err := a.conn.Exec(context.Background(), `
+		INSERT INTO shot_logs (player_id, taken_at, attempts, makes)
+		VALUES ($1, '2026-01-05 10:00Z', 50, 21), ($1, '2026-01-04 10:00Z', 777, NULL)`, id); err != nil {
+		t.Fatal(err)
 	}
+	contains(t, b.get("/shots", 200), "No makes logged")
 
-	page := b.logCounts(id, "", "21", 200)
-	contains(t, page, "Logged 21 made for Jayson.")
-	contains(t, page, "Shots made per day")
-	if strings.Contains(page, "Shots taken per day") {
-		t.Error("page charts shots taken with only makes logged")
-	}
-	contains(t, b.logCounts(id, "50", "", 200), "Shots taken per day")
-	contains(t, b.logCounts(id, "40", "10", 200), "Logged 10 made, 40 taken for Jayson.")
-	if got := counts(); got != "null/21 50/null 40/10" {
-		t.Errorf("stored %s", got)
-	}
-
-	// An edit can fill in a number or clear it again.
+	// Makes can be corrected past the old number of shots taken.
 	first := value[int64](a, "SELECT min(id) FROM shot_logs")
-	edit := func(attempts, makes string) {
-		b.post(fmt.Sprintf("/shots/%d", first), 200, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "attempts", attempts, "makes", makes)
-	}
-	edit("30", "21")
-	edit("30", "")
-	if got := counts(); got != "30/null 50/null 40/10" {
-		t.Errorf("after edits stored %s", got)
+	contains(t, b.post(fmt.Sprintf("/shots/%d", first), 200, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "makes", "60"), "Entry saved.")
+
+	paths := []string{"/", fmt.Sprintf("/players/%d", id), fmt.Sprintf("/players/%d/badges", id), "/shots", "/shots/new", fmt.Sprintf("/shots/%d/edit", first), "/players", "/players?board=taken", "/find"}
+	for _, path := range paths {
+		if page := b.get(path, 200); regexp.MustCompile(`(?i)\btaken\b|attempts|777`).MatchString(page) {
+			t.Errorf("%s still shows shots taken", path)
+		}
 	}
 
 	// Reps, not perfection: no page of theirs shows a percentage.
-	for _, path := range []string{"/", fmt.Sprintf("/players/%d", id), "/shots", "/shots/new", "/players", "/find"} {
+	for _, path := range paths {
 		if page := b.get(path, 200); strings.Contains(page, "FG%") || regexp.MustCompile(`\d%<`).MatchString(page) {
 			t.Errorf("%s shows a percentage", path)
 		}
@@ -335,7 +318,6 @@ func TestExtras(t *testing.T) {
 	contains(t, page, "<strong>0</strong> push-ups")
 	contains(t, page, "<strong>2:00</strong> wall sits")
 	contains(t, b.get(fmt.Sprintf("/players/%d/badges", id), 200), "Day One")
-	contains(t, b.get("/players?board=taken", 200), "Not logged")
 	contains(t, b.get("/players?board=pushups", 200), `<strong class="entry-score">30</strong>`)
 	contains(t, b.get("/players?board=wallsits", 200), `<strong class="entry-score">4:35</strong>`)
 	contains(t, b.get("/", 200), "21 made · 30 push-ups · 4:35 wall sits")
@@ -366,15 +348,15 @@ func TestLoggingIsCelebrated(t *testing.T) {
 	b := a.signup("matt", "UTC")
 	id := b.addPlayer("Jayson")
 	big := b.addPlayer("Somebody else")
-	b.logShots(big, "2026-01-04", "10:00", 900, 900, 200)
+	b.logShots(big, "2026-01-04", "10:00", 900, 200)
 
-	page := b.logShots(id, "2026-01-05", "10:00", 40, 40, 200)
+	page := b.logShots(id, "2026-01-05", "10:00", 40, 200)
 	contains(t, page, "New badge: Day One!")
 	contains(t, page, "Next up: 100 made")
-	contains(t, b.logShots(id, "2026-01-06", "10:00", 10, 10, 200), "2 days in a row.")
-	contains(t, b.logShots(id, "2026-01-06", "11:00", 35, 35, 200), "New personal best: 45 made in a day!")
-	page = b.logShots(id, "2026-01-03", "10:00", 15, 15, 200)
-	contains(t, page, "New badges: Century Club and Getting Loose!")
+	contains(t, b.logShots(id, "2026-01-06", "10:00", 10, 200), "2 days in a row.")
+	contains(t, b.logShots(id, "2026-01-06", "11:00", 35, 200), "New personal best: 45 made in a day!")
+	page = b.logShots(id, "2026-01-03", "10:00", 15, 200)
+	contains(t, page, "New badge: Century Club!")
 	contains(t, page, "Earns the Finding Rhythm badge")
 	contains(t, page, "Next up: 250 made")
 }
@@ -479,7 +461,7 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	owner, intruder := a.signup("owner", "UTC"), a.signup("intruder", "UTC")
 	mine := intruder.addPlayer("Mine")
 	theirs := owner.addPlayer("Theirs")
-	owner.logShots(theirs, "2026-01-05", "10:00", 10, 5, 200)
+	owner.logShots(theirs, "2026-01-05", "10:00", 5, 200)
 	shot := value[int64](a, "SELECT id FROM shot_logs")
 
 	player, entry := fmt.Sprintf("/players/%d", theirs), fmt.Sprintf("/shots/%d", shot)
@@ -492,13 +474,13 @@ func TestUsersCannotTouchEachOthersData(t *testing.T) {
 	intruder.post(player+"/avatar/delete", 404)
 	intruder.get(entry+"/edit", 404)
 	intruder.get(fmt.Sprintf("/shots?player=%d", theirs), 404)
-	intruder.post(entry, 404, "player_id", fmt.Sprint(mine), "date", "2026-01-05", "time", "10:00", "attempts", "99", "makes", "99")
+	intruder.post(entry, 404, "player_id", fmt.Sprint(mine), "date", "2026-01-05", "time", "10:00", "makes", "99")
 	intruder.post(entry+"/delete", 404)
-	intruder.logShots(theirs, "2026-01-05", "10:00", 10, 0, 422)
+	intruder.logShots(theirs, "2026-01-05", "10:00", 0, 422)
 
 	// Nor can an owner hand an entry to someone else's player.
-	owner.post(entry, 422, "player_id", fmt.Sprint(mine), "date", "2026-01-05", "time", "10:00", "attempts", "10", "makes", "5")
-	if n := value[int](a, "SELECT count(*) FROM shot_logs l JOIN players p ON p.id = l.player_id WHERE p.name = 'Theirs' AND attempts = 10 AND makes = 5"); n != 1 {
+	owner.post(entry, 422, "player_id", fmt.Sprint(mine), "date", "2026-01-05", "time", "10:00", "makes", "6")
+	if n := value[int](a, "SELECT count(*) FROM shot_logs l JOIN players p ON p.id = l.player_id WHERE p.name = 'Theirs' AND makes = 5"); n != 1 {
 		t.Error("the owner's entry changed")
 	}
 	contains(t, a.browser().get(player, 200), "Please log in first.")
@@ -525,9 +507,9 @@ func TestFollowingTakesApproval(t *testing.T) {
 	star := value[int64](a, "SELECT id FROM players")
 	photo := regexp.MustCompile(`/avatars/players/\d+\?v=\w+`).FindString(owner.upload(fmt.Sprintf("/players/%d/avatar", star), testPhoto(t), 200))
 	other := owner.addPlayer("Other")
-	owner.post("/shots", 200, "player_id", fmt.Sprint(star), "date", "2026-01-05", "time", "10:17", "attempts", "50", "makes", "21", "pushups", "30", "wall_sit_sec", "90", "note", "Felt good")
+	owner.post("/shots", 200, "player_id", fmt.Sprint(star), "date", "2026-01-05", "time", "10:17", "makes", "21", "pushups", "30", "wall_sit_sec", "90", "note", "Felt good")
 	mine := fan.addPlayer("Mine")
-	fan.logShots(mine, "2026-01-05", "10:00", 20, 10, 200)
+	fan.logShots(mine, "2026-01-05", "10:00", 10, 200)
 	fanID := value[int64](a, "SELECT id FROM users WHERE username = 'fan'")
 	profile := fmt.Sprintf("/players/%d", star)
 	follower := fmt.Sprintf("%s/followers/%d", profile, fanID)
@@ -589,7 +571,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/", "/find"} {
-		contains(t, fan.get(path, 200), "21 made · 50 taken · 30 push-ups · 1:30 wall sits")
+		contains(t, fan.get(path, 200), "21 made · 30 push-ups · 1:30 wall sits")
 	}
 	fan.get(profile+"/badges", 200)
 	fan.get(profile+"/edit", 404)
@@ -661,15 +643,15 @@ func TestPlayersAreRanked(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC) }
 	b := a.signup("matt", "UTC")
-	volume, sharp, makesOnly := b.addPlayer("Volume"), b.addPlayer("Sharp"), b.addPlayer("MakesOnly")
-	b.logShots(volume, "2026-06-09", "10:00", 200, 40, 200)
-	b.logShots(sharp, "2026-06-09", "10:00", 60, 48, 200)
-	b.logShots(sharp, "2025-12-01", "10:00", 500, 400, 200)
-	b.post("/shots", 200, "player_id", fmt.Sprint(makesOnly), "date", "2026-06-09", "time", "10:00", "makes", "44")
+	steady, hot, idle := b.addPlayer("Steady"), b.addPlayer("Hot"), b.addPlayer("Idle")
+	b.logShots(steady, "2026-06-09", "10:00", 40, 200)
+	b.logShots(steady, "2025-12-01", "10:00", 400, 200)
+	b.logShots(hot, "2026-06-09", "10:00", 48, 200)
+	b.post("/shots", 200, "player_id", fmt.Sprint(idle), "date", "2026-06-09", "time", "10:00", "pushups", "44")
 	for path, want := range map[string]string{
-		"/players":                       "[Sharp MakesOnly Volume]",
-		"/players?board=taken":           "[Volume Sharp MakesOnly]",
-		"/players?board=taken&range=all": "[Sharp Volume MakesOnly]",
+		"/players":               "[Hot Steady Idle]",
+		"/players?range=all":     "[Steady Hot Idle]",
+		"/players?board=pushups": "[Idle Hot Steady]",
 	} {
 		if got := names(b.get(path, 200)); got != want {
 			t.Errorf("%s ranks %s, want %s", path, got, want)
@@ -701,7 +683,7 @@ func TestLocalPath(t *testing.T) {
 func TestDeleteAccountErasesEverything(t *testing.T) {
 	a := newApp(t)
 	b := a.signup("matt", "UTC")
-	b.logShots(b.addPlayer("Jayson"), "2026-01-05", "10:00", 10, 5, 200)
+	b.logShots(b.addPlayer("Jayson"), "2026-01-05", "10:00", 5, 200)
 	a.signup("nay", "UTC").addPlayer("Kept")
 
 	b.post("/account/delete", 422, "delete_password", "wrong horse")

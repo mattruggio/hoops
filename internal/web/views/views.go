@@ -65,7 +65,7 @@ type AccountForm struct {
 // ShotForm holds what was typed, so an invalid form comes back unchanged.
 type ShotForm struct {
 	ID                                    int64 // 0 for a new entry
-	PlayerID, Date, Time, Attempts, Makes string
+	PlayerID, Date, Time, Makes           string
 	Pushups, WallSitMin, WallSitSec, Note string
 	TimeZone                              string
 	Players                               []store.Player
@@ -152,28 +152,19 @@ func rangeName(r stats.Range) string {
 	return "30 days"
 }
 
-// Counts says what an entry logged, such as "21 made, 50 taken".
+// Counts says what an entry logged, such as "21 made, 30 push-ups".
 func Counts(l store.ShotLog) string {
 	var parts []string
 	if l.Makes != nil {
 		parts = append(parts, commas(*l.Makes)+" made")
 	}
-	if l.Attempts != nil {
-		parts = append(parts, commas(*l.Attempts)+" taken")
-	}
-	return strings.Join(append(parts, extras(l)...), ", ")
-}
-
-// extras are an entry's numbers besides shots.
-func extras(l store.ShotLog) []string {
-	var parts []string
 	if l.Pushups != nil {
 		parts = append(parts, plural(*l.Pushups, "push-up"))
 	}
 	if n := l.WallSitSeconds; n != nil {
 		parts = append(parts, duration(*n)+" wall sit")
 	}
-	return parts
+	return strings.Join(parts, ", ")
 }
 
 // totalsText adds up a player's numbers in one line, leaving out the ones
@@ -182,9 +173,6 @@ func totalsText(t stats.Totals) string {
 	var parts []string
 	if t.Made.Logged {
 		parts = append(parts, commas(t.Made.N)+" made")
-	}
-	if t.Taken.Logged {
-		parts = append(parts, commas(t.Taken.N)+" taken")
 	}
 	if t.Pushups.Logged {
 		parts = append(parts, plural(t.Pushups.N, "push-up"))
@@ -216,7 +204,7 @@ func Cheer(f stats.Feats) string {
 	case n > 2:
 		return fmt.Sprintf("New badges: %s, %s, and %d more!", f.Badges[0].Name, f.Badges[1].Name, n-2)
 	case f.BestDay > 0:
-		return fmt.Sprintf("New personal best: %s %s in a day!", commas(f.BestDay), f.Kind)
+		return fmt.Sprintf("New personal best: %s made in a day!", commas(f.BestDay))
 	case f.Streak > 1:
 		return fmt.Sprintf("That's %d days in a row. Keep it going!", f.Streak)
 	}

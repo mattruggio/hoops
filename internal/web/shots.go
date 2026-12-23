@@ -87,8 +87,7 @@ func (s *Server) editShot(w http.ResponseWriter, r *http.Request, u *store.User)
 	f := views.ShotForm{
 		ID: l.ID, PlayerID: strconv.FormatInt(l.PlayerID, 10),
 		Date: at.Format(dateLayout), Time: at.Format(timeLayout),
-		Attempts: countText(l.Attempts), Makes: countText(l.Makes),
-		Pushups: countText(l.Pushups), Note: l.Note,
+		Makes: countText(l.Makes), Pushups: countText(l.Pushups), Note: l.Note,
 	}
 	if l.WallSitSeconds != nil {
 		if minutes := *l.WallSitSeconds / 60; minutes > 0 {
@@ -144,7 +143,6 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 		PlayerID: r.PostFormValue("player_id"),
 		Date:     r.PostFormValue("date"),
 		Time:     r.PostFormValue("time"),
-		Attempts: strings.TrimSpace(r.PostFormValue("attempts")),
 		Makes:    strings.TrimSpace(r.PostFormValue("makes")),
 		Pushups:  strings.TrimSpace(r.PostFormValue("pushups")),
 		// Browsers send line breaks as two characters but count them as one.
@@ -170,13 +168,10 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 		f.Errors["date"] = "Enter a date that has already happened."
 	}
 	var ok bool
-	if l.Attempts, ok = parseCount(f.Attempts, 1); !ok {
-		f.Errors["attempts"] = "Use a number from 1 to 10,000, or leave it blank."
-	}
-	if l.Makes, ok = parseCount(f.Makes, 0); !ok {
+	if l.Makes, ok = parseCount(f.Makes); !ok {
 		f.Errors["makes"] = "Use a number from 0 to 10,000, or leave it blank."
 	}
-	if l.Pushups, ok = parseCount(f.Pushups, 0); !ok {
+	if l.Pushups, ok = parseCount(f.Pushups); !ok {
 		f.Errors["pushups"] = "Use a number from 0 to 10,000, or leave it blank."
 	}
 	if l.WallSitSeconds, ok = parseDuration(f.WallSitMin, f.WallSitSec); !ok {
@@ -185,11 +180,8 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 	if l.Note = f.Note; utf8.RuneCountInString(l.Note) > views.NoteMax || !validText(l.Note) {
 		f.Errors["note"] = "Use at most 500 characters."
 	}
-	switch {
-	case f.Attempts+f.Makes+f.Pushups+f.WallSitMin+f.WallSitSec == "":
-		f.Errors["attempts"] = "Enter at least one number."
-	case l.Attempts != nil && l.Makes != nil && *l.Makes > *l.Attempts:
-		f.Errors["makes"] = "You can't make more shots than you took."
+	if f.Makes+f.Pushups+f.WallSitMin+f.WallSitSec == "" {
+		f.Errors["makes"] = "Enter at least one number."
 	}
 	if len(f.Errors) > 0 {
 		s.shotPage(w, r, http.StatusUnprocessableEntity, u, f)
@@ -226,12 +218,12 @@ func (s *Server) cheer(r *http.Request, u *store.User, added store.ShotLog) stri
 }
 
 // parseCount reads an optional number. Blank is nil: not logged.
-func parseCount(s string, least int) (n *int, ok bool) {
+func parseCount(s string) (n *int, ok bool) {
 	if s == "" {
 		return nil, true
 	}
 	v, err := strconv.Atoi(s)
-	if err != nil || v < least || v > maxCount {
+	if err != nil || v < 0 || v > maxCount {
 		return nil, false
 	}
 	return &v, true
@@ -240,8 +232,8 @@ func parseCount(s string, least int) (n *int, ok bool) {
 // parseDuration reads optional minutes and seconds as seconds. Either may be
 // blank, and seconds may go past 59, so 90 seconds is fine too.
 func parseDuration(minutes, seconds string) (total *int, ok bool) {
-	m, okMinutes := parseCount(minutes, 0)
-	s, okSeconds := parseCount(seconds, 0)
+	m, okMinutes := parseCount(minutes)
+	s, okSeconds := parseCount(seconds)
 	if !okMinutes || !okSeconds {
 		return nil, false
 	}

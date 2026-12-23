@@ -9,23 +9,22 @@ import (
 	"github.com/mattruggio/hoops/internal/stats"
 )
 
-// chart draws shots made or shots taken as bars with a trend line. It is
+// chart draws shots made as bars with a trend line. It is
 // drawn in a box one unit wide per bucket and 100 tall, stretched to fit the
 // page. The trend keeps its width through non-scaling-stroke, and labels are
 // HTML around the box so text is never stretched.
 type chart struct {
-	Name    string // "made" or "taken"
 	Buckets []stats.Bucket
 	Unit    stats.Unit
 	Max     int // value at the top edge
 }
 
-func newChart(name string, s stats.Series, unit stats.Unit) chart {
+func newChart(s stats.Series, unit stats.Unit) chart {
 	top := 0
 	for _, b := range s.Buckets {
 		top = max(top, b.N)
 	}
-	return chart{name, s.Buckets, unit, niceMax(top)}
+	return chart{s.Buckets, unit, niceMax(top)}
 }
 
 // niceMax rounds up to an even 1, 2, 4, 6, or 8 times a power of ten, so
@@ -78,7 +77,7 @@ func (c chart) label(b stats.Bucket) string {
 func (c chart) detail(b stats.Bucket) string {
 	switch {
 	case b.Logged:
-		return fmt.Sprintf("%s: %s %s", c.label(b), commas(b.N), c.Name)
+		return fmt.Sprintf("%s: %s made", c.label(b), commas(b.N))
 	case b.Active:
 		return c.label(b) + ": not logged"
 	}

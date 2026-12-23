@@ -6,14 +6,6 @@ import (
 	"github.com/mattruggio/hoops/internal/store"
 )
 
-// Kind is one of the two numbers people log.
-type Kind string
-
-const (
-	Made  Kind = "made"
-	Taken Kind = "taken"
-)
-
 var milestones = []int{100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000}
 
 // nextMilestone is the first one above n. Past the list they come every
@@ -28,29 +20,20 @@ func nextMilestone(n int) int {
 	return (n/step + 1) * step
 }
 
-// Goal is a player's next all-time milestone.
+// Goal is a player's next all-time milestone for shots made.
 type Goal struct {
-	Kind   Kind
 	N      int
 	Target int
 	Badge  string // what reaching it earns, empty past the last badge
 }
 
-// NextGoal follows shots made, or shots taken for players who only log
-// those. It returns nil before the first entry.
+// NextGoal returns nil until the player has logged shots made.
 func NextGoal(allTime Totals) *Goal {
-	switch {
-	case allTime.Made.Logged:
-		return newGoal(Made, allTime.Made.N)
-	case allTime.Taken.Logged:
-		return newGoal(Taken, allTime.Taken.N)
+	if !allTime.Made.Logged {
+		return nil
 	}
-	return nil
-}
-
-func newGoal(kind Kind, n int) *Goal {
-	g := &Goal{Kind: kind, N: n, Target: nextMilestone(n)}
-	for _, b := range newBadgeFamilies()[string(kind)].Badges {
+	g := &Goal{N: allTime.Made.N, Target: nextMilestone(allTime.Made.N)}
+	for _, b := range newBadgeFamilies()["made"].Badges {
 		if b.Target == g.Target {
 			g.Badge = b.Name
 		}
@@ -61,9 +44,8 @@ func newGoal(kind Kind, n int) *Goal {
 // Feats is what a new entry achieved. Zero values mean it did not.
 type Feats struct {
 	Badges  []EarnedBadge
-	BestDay int  // new record for one day
-	Kind    Kind // which number BestDay counts
-	Streak  int  // days in a row, on the first entry of today
+	BestDay int // new record for shots made in one day
+	Streak  int // days in a row, on the first entry of today
 }
 
 // FeatsOf compares an entry just added with the rest of the player's
@@ -76,26 +58,17 @@ func FeatsOf(shots []store.ShotLog, added store.ShotLog, now time.Time) Feats {
 		f.Streak = h.streak()
 	}
 
-	for _, k := range []struct {
-		kind Kind
-		pick func(Totals) Count
-	}{
-		{Made, func(t Totals) Count { return t.Made }},
-		{Taken, func(t Totals) Count { return t.Taken }},
-	} {
-		if !k.pick(totalsOf(added)).Logged {
-			continue
+	if added.Makes == nil {
+		return f
+	}
+	best, others := 0, false
+	for d, t := range h.days {
+		if t.Made.Logged && !d.Equal(day) {
+			best, others = max(best, t.Made.N), true
 		}
-		best, others := 0, false
-		for d, t := range h.days {
-			if c := k.pick(t); c.Logged && !d.Equal(day) {
-				best, others = max(best, c.N), true
-			}
-		}
-		if n := k.pick(h.days[day]).N; others && n > best {
-			f.BestDay, f.Kind = n, k.kind
-			return f
-		}
+	}
+	if n := h.days[day].Made.N; others && n > best {
+		f.BestDay = n
 	}
 	return f
 }

@@ -27,26 +27,25 @@ templ progress(path string, s stats.Summary, goal *stats.Goal, badges []stats.Ba
 		</section>
 	} else {
 		@tiles(s)
-		<div class="charts">
-			if s.Made.Logged {
-				@seriesChart(newChart("made", s.Made, s.Unit))
-			}
-			if s.Taken.Logged {
-				@seriesChart(newChart("taken", s.Taken, s.Unit))
-			}
-		</div>
+		if s.Made.Logged {
+			@madeChart(newChart(s.Made, s.Unit))
+		}
 	}
 }
 
-// tiles leaves out whichever number was not logged in the range, so people
-// who only track one never see zeros for the other.
+// tiles leaves out the numbers that were not logged in the range, so people
+// never see zeros for something they don't track.
 templ tiles(s stats.Summary) {
 	<dl class="tiles">
 		if s.Made.Logged {
-			@seriesTiles("made", s.Made)
-		}
-		if s.Taken.Logged {
-			@seriesTiles("taken", s.Taken)
+			@tile("Shots made", commas(s.Made.N)) {
+				if s.Made.Previous.Logged {
+					@changeNote(countChange(s.Made.N, s.Made.Previous.N))
+				}
+			}
+			@tile("Avg made a day", commas(s.Made.PerDay)) {
+				best { commas(s.Made.Best) }, { s.Made.BestDay.Format("Jan 2") }
+			}
 		}
 		if s.Pushups.Logged {
 			@tile("Push-ups", commas(s.Pushups.N)) {
@@ -75,17 +74,6 @@ templ tiles(s stats.Summary) {
 	</dl>
 }
 
-templ seriesTiles(name string, s stats.Series) {
-	@tile("Shots "+name, commas(s.N)) {
-		if s.Previous.Logged {
-			@changeNote(countChange(s.N, s.Previous.N))
-		}
-	}
-	@tile("Avg "+name+" a day", commas(s.PerDay)) {
-		best { commas(s.Best) }, { s.BestDay.Format("Jan 2") }
-	}
-}
-
 templ tile(label, value string) {
 	<div>
 		<dt>{ label }</dt>
@@ -102,10 +90,10 @@ templ changeNote(c change) {
 	<span class={ c.Class }>{ c.Text }</span> vs prior
 }
 
-templ seriesChart(c chart) {
-	<section class={ "card", c.Name } data-controller="chart">
+templ madeChart(c chart) {
+	<section class="card" data-controller="chart">
 		<div class="card-head">
-			<h2>Shots { c.Name } per { string(c.Unit) }</h2>
+			<h2>Shots made per { string(c.Unit) }</h2>
 			<p class="legend">{ c.trendName() }</p>
 		</div>
 		<p class="readout" data-chart-target="readout" aria-live="polite">{ c.detail(c.Buckets[len(c.Buckets)-1]) }</p>
@@ -115,7 +103,7 @@ templ seriesChart(c chart) {
 				<span>{ commas(c.Max / 2) }</span>
 				<span>0</span>
 			</div>
-			<svg viewBox={ c.viewBox() } preserveAspectRatio="none" role="img" aria-label={ fmt.Sprintf("Shots %s per %s", c.Name, c.Unit) } data-action="pointermove->chart#show pointerdown->chart#show">
+			<svg viewBox={ c.viewBox() } preserveAspectRatio="none" role="img" aria-label={ fmt.Sprintf("Shots made per %s", c.Unit) } data-action="pointermove->chart#show pointerdown->chart#show">
 				<path class="grid" d={ fmt.Sprintf("M0 0H%[1]dM0 50H%[1]dM0 100H%[1]d", len(c.Buckets)) }></path>
 				for i, b := range c.Buckets {
 					if b.N > 0 {

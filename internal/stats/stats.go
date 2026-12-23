@@ -1,8 +1,8 @@
 // Package stats turns shot entries into the dashboard's numbers. Days are
 // calendar days in the time zone of the "now" each function is given.
 //
-// Shots made and shots taken are tracked separately, since an entry may leave
-// either blank. Blank means unknown, so it is never counted as zero.
+// An entry may leave any number blank. Blank means unknown, so it is never
+// counted as zero.
 package stats
 
 import (
@@ -111,24 +111,23 @@ func countOf(n *int) Count {
 
 // Totals adds up entries. The zero value means there were none.
 type Totals struct {
-	Active            bool // has any entries
-	Made, Taken       Count
-	Pushups, WallSits Count // wall sits are in seconds
+	Active                  bool  // has any entries
+	Made, Pushups, WallSits Count // wall sits are in seconds
 }
 
 func (t Totals) plus(o Totals) Totals {
-	return Totals{t.Active || o.Active, t.Made.plus(o.Made), t.Taken.plus(o.Taken), t.Pushups.plus(o.Pushups), t.WallSits.plus(o.WallSits)}
+	return Totals{t.Active || o.Active, t.Made.plus(o.Made), t.Pushups.plus(o.Pushups), t.WallSits.plus(o.WallSits)}
 }
 
 func totalsOf(l store.ShotLog) Totals {
-	return Totals{Active: true, Made: countOf(l.Makes), Taken: countOf(l.Attempts), Pushups: countOf(l.Pushups), WallSits: countOf(l.WallSitSeconds)}
+	return Totals{Active: true, Made: countOf(l.Makes), Pushups: countOf(l.Pushups), WallSits: countOf(l.WallSitSeconds)}
 }
 
 // FromStore turns totals added up by the database into a map by player.
 func FromStore(sums []store.PlayerTotals) map[int64]Totals {
 	totals := map[int64]Totals{}
 	for _, t := range sums {
-		totals[t.PlayerID] = totalsOf(store.ShotLog{Attempts: t.Attempts, Makes: t.Makes, Pushups: t.Pushups, WallSitSeconds: t.WallSitSeconds})
+		totals[t.PlayerID] = totalsOf(store.ShotLog{Makes: t.Makes, Pushups: t.Pushups, WallSitSeconds: t.WallSitSeconds})
 	}
 	return totals
 }
@@ -142,7 +141,7 @@ type Bucket struct {
 	HasTrend bool
 }
 
-// Series is everything about shots made, or about shots taken.
+// Series is everything about one of the numbers, such as shots made.
 type Series struct {
 	Count
 	Previous Count // the period just before
@@ -153,12 +152,11 @@ type Series struct {
 }
 
 type Summary struct {
-	Range             Range
-	Unit              Unit
-	Made, Taken       Series
-	Pushups, WallSits Series
-	ActiveDays        int
-	Streak            int // days in a row with entries, through today or yesterday
+	Range                   Range
+	Unit                    Unit
+	Made, Pushups, WallSits Series
+	ActiveDays              int
+	Streak                  int // days in a row with entries, through today or yesterday
 }
 
 // history is entries grouped by day and by chart unit.
@@ -204,7 +202,6 @@ func Summarize(shots []store.ShotLog, r Range, now time.Time) Summary {
 		}
 	}
 	sum.Made = h.series(func(t Totals) Count { return t.Made })
-	sum.Taken = h.series(func(t Totals) Count { return t.Taken })
 	sum.Pushups = h.series(func(t Totals) Count { return t.Pushups })
 	sum.WallSits = h.series(func(t Totals) Count { return t.WallSits })
 	return sum

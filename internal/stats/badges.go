@@ -41,12 +41,6 @@ func newBadgeFamilies() map[string]*BadgeFamily {
 			{Name: "Gym Legend", Target: 10_000}, {Name: "Unstoppable", Target: 25_000}, {Name: "Hall of Famer", Target: 50_000},
 			{Name: "The GOAT", Target: 100_000},
 		}},
-		"taken": {Title: "Shots taken", Label: "shots taken", Badges: []Badge{
-			{Name: "Getting Loose", Target: 100}, {Name: "Green Light", Target: 250}, {Name: "Volume Shooter", Target: 500},
-			{Name: "Thousand Club", Target: 1_000}, {Name: "Worn-Out Net", Target: 2_500}, {Name: "Gym Rat", Target: 5_000},
-			{Name: "Ten Thousand Up", Target: 10_000}, {Name: "Keys to the Gym", Target: 25_000}, {Name: "Never Stops", Target: 50_000},
-			{Name: "Six Figures", Target: 100_000},
-		}},
 		"days": {Title: "Days in the gym", Label: "days in the gym", Badges: []Badge{
 			{Name: "Day One", Target: 1}, {Name: "Showing Up", Target: 10}, {Name: "Putting In Work", Target: 25},
 			{Name: "Second Home", Target: 50}, {Name: "Hundred Strong", Target: 100}, {Name: "Lives in the Gym", Target: 250},
@@ -64,7 +58,7 @@ func newBadgeFamilies() map[string]*BadgeFamily {
 	}
 }
 
-var badgeOrder = []string{"made", "taken", "days", "weeks", "streak", "bigday"}
+var badgeOrder = []string{"made", "days", "weeks", "streak", "bigday"}
 
 func (f *BadgeFamily) reach(value int, day time.Time) {
 	f.Value = max(f.Value, value)
@@ -104,7 +98,6 @@ func Badges(shots []store.ShotLog, now time.Time) []BadgeFamily {
 
 		all = all.plus(days[d])
 		f["made"].reach(all.Made.N, d)
-		f["taken"].reach(all.Taken.N, d)
 		f["days"].reach(i+1, d)
 		f["weeks"].reach(weeks, d)
 		f["streak"].reach(streak, d)
@@ -114,7 +107,7 @@ func Badges(shots []store.ShotLog, now time.Time) []BadgeFamily {
 	today := calendarDay(now)
 	var families []BadgeFamily
 	for _, key := range badgeOrder {
-		if (key == "made" || key == "bigday") && !all.Made.Logged || key == "taken" && !all.Taken.Logged {
+		if (key == "made" || key == "bigday") && !all.Made.Logged {
 			continue
 		}
 		family := *f[key]

@@ -135,14 +135,12 @@ type LeaderBoard string
 
 const (
 	Made     LeaderBoard = "made"
-	Taken    LeaderBoard = "taken"
 	Pushups  LeaderBoard = "pushups"
 	WallSits LeaderBoard = "wallsits"
 )
 
 var leaderColumns = map[LeaderBoard]string{
 	Made:     "l.makes",
-	Taken:    "l.attempts",
 	Pushups:  "l.pushups",
 	WallSits: "l.dribble_seconds",
 }
@@ -167,15 +165,15 @@ func (s *Store) Leaders(ctx context.Context, userID int64, board LeaderBoard, si
 // PlayerTotals adds up one player's entries. A number is nil if none of them
 // logged it.
 type PlayerTotals struct {
-	PlayerID                                 int64
-	Attempts, Makes, Pushups, WallSitSeconds *int
+	PlayerID                       int64
+	Makes, Pushups, WallSitSeconds *int
 }
 
 // VisibleTotals adds up entries since a moment for each player the user owns
 // or follows.
 func (s *Store) VisibleTotals(ctx context.Context, userID int64, since time.Time) ([]PlayerTotals, error) {
 	return many[PlayerTotals](ctx, s, `
-		SELECT p.id AS player_id, sum(l.attempts) AS attempts, sum(l.makes) AS makes, sum(l.pushups) AS pushups,
+		SELECT p.id AS player_id, sum(l.makes) AS makes, sum(l.pushups) AS pushups,
 			sum(l.dribble_seconds) AS wall_sit_seconds
 		FROM shot_logs l JOIN players p ON p.id = l.player_id
 		WHERE l.taken_at >= $2 AND `+visible+`
