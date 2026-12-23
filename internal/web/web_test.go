@@ -253,26 +253,26 @@ func TestShotValidation(t *testing.T) {
 	}
 }
 
-// Entries from when shots taken were tracked still have them stored.
 func TestShotsTakenAreGone(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }
 	b := a.signup("matt", "UTC")
 	id := b.addPlayer("Jayson")
-	if _, err := a.conn.Exec(context.Background(), `
-		INSERT INTO shot_logs (player_id, taken_at, attempts, makes)
-		VALUES ($1, '2026-01-05 10:00Z', 50, 21), ($1, '2026-01-04 10:00Z', 777, NULL)`, id); err != nil {
+	b.logShots(id, "2026-01-05", "10:00", 21, 200)
+	first := value[int64](a, "SELECT id FROM shot_logs")
+
+	// Old entries that only had shots taken are left without any number.
+	if _, err := a.conn.Exec(context.Background(), "ALTER TABLE shot_logs DROP CONSTRAINT shot_logs_logged_check"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.conn.Exec(context.Background(), "INSERT INTO shot_logs (player_id, taken_at) VALUES ($1, '2026-01-04 10:00Z')", id); err != nil {
 		t.Fatal(err)
 	}
 	contains(t, b.get("/shots", 200), "No makes logged")
 
-	// Makes can be corrected past the old number of shots taken.
-	first := value[int64](a, "SELECT min(id) FROM shot_logs")
-	contains(t, b.post(fmt.Sprintf("/shots/%d", first), 200, "player_id", fmt.Sprint(id), "date", "2026-01-05", "time", "10:00", "makes", "60"), "Entry saved.")
-
 	paths := []string{"/", fmt.Sprintf("/players/%d", id), fmt.Sprintf("/players/%d/badges", id), "/shots", "/shots/new", fmt.Sprintf("/shots/%d/edit", first), "/players", "/players?board=taken", "/find"}
 	for _, path := range paths {
-		if page := b.get(path, 200); regexp.MustCompile(`(?i)\btaken\b|attempts|777`).MatchString(page) {
+		if page := b.get(path, 200); regexp.MustCompile(`(?i)\btaken\b|attempts`).MatchString(page) {
 			t.Errorf("%s still shows shots taken", path)
 		}
 	}

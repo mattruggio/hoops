@@ -37,7 +37,7 @@ Rules worth knowing:
 - **The privacy policy** (`internal/web/views/site.templ`) describes what the code does. Change them together.
 - **The Players page** ranks your own players with the ones you follow, by shots made, push-ups, or time in wall sits.
 - **Badges** (`internal/stats/badges.go`) are worked out from the shot log, never stored, so correcting an entry corrects them. Days are the owner's days. Daily streaks stop at 30 because players need rest; longer consistency is rewarded by the week.
-- **Reps, not perfection:** the app never shows a shooting percentage. Shots made is the only shooting number; shots taken are not tracked (`shot_logs.attempts` is left over from when they were, and unused). Every number is optional: shots made, push-ups, and wall sits (stored in seconds). An entry needs only one. Any of them counts toward streaks. A blank is stored as NULL, "not logged", never as 0.
+- **Reps, not perfection:** the app never shows a shooting percentage. Shots made is the only shooting number; shots taken are not tracked. Every number is optional: shots made, push-ups, and wall sits (stored in seconds). An entry needs only one. Any of them counts toward streaks. A blank is stored as NULL, "not logged", never as 0.
 
 ## Deploy
 
