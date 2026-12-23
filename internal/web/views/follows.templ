@@ -211,7 +211,7 @@ type ProfileData struct {
 	Summary  stats.Summary
 	Goal     *stats.Goal // nil without entries
 	Badges   []stats.BadgeFamily
-	Recent   []store.ShotLog // newest first
+	Recent   []stats.Day // newest first
 	Location *time.Location
 }
 

@@ -54,7 +54,7 @@ func FeatsOf(shots []store.ShotLog, added store.ShotLog, now time.Time) Feats {
 	f := Feats{Badges: newBadges(shots, added, now)}
 	h := history{days: byDay(shots, now), today: calendarDay(now)}
 	day := calendarDay(added.TakenAt.In(now.Location()))
-	if day.Equal(h.today) && h.days[day] == totalsOf(added) {
+	if day.Equal(h.today) && h.days[day] == TotalsOf(added) {
 		f.Streak = h.streak()
 	}
 

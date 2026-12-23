@@ -15,13 +15,13 @@ import (
 )
 
 const (
-	shotsPerPage = 50
-	maxCount     = 10_000
-	dateLayout   = "2006-01-02"
-	timeLayout   = "15:04"
+	daysPerPage = 30
+	maxCount    = 10_000
+	dateLayout  = "2006-01-02"
+	timeLayout  = "15:04"
 )
 
-// listShots pages through all of the user's entries, or with ?player=ID those
+// listShots pages through all of the user's entries by day, or with ?player=ID those
 // of one player, who may be someone else's that they follow.
 func (s *Server) listShots(w http.ResponseWriter, r *http.Request, u *store.User) {
 	players, err := s.db.Players(r.Context(), u.ID)
@@ -58,15 +58,20 @@ func (s *Server) listShots(w http.ResponseWriter, r *http.Request, u *store.User
 	} else {
 		page.PlayerID = playerID
 	}
-	// One extra row tells whether there is another page.
-	l.Shots, err = s.db.Shots(r.Context(), u.ID, playerID, shotsPerPage+1, (l.Page-1)*shotsPerPage)
+	var shots []store.ShotLog
+	if l.Player != nil {
+		shots, err = s.db.PlayerShots(r.Context(), playerID)
+	} else {
+		shots, err = s.db.AllShots(r.Context(), u.ID)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if len(l.Shots) > shotsPerPage {
-		l.Shots, l.More = l.Shots[:shotsPerPage], true
-	}
+	days := stats.Days(shots, u.Location())
+	start := min((l.Page-1)*daysPerPage, len(days))
+	end := min(start+daysPerPage, len(days))
+	l.Days, l.More = days[start:end], end < len(days)
 	s.page(w, r, http.StatusOK, page, views.Shots(l))
 }
 

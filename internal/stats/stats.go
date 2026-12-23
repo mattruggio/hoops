@@ -6,6 +6,7 @@
 package stats
 
 import (
+	"slices"
 	"time"
 
 	"github.com/mattruggio/hoops/internal/store"
@@ -119,7 +120,8 @@ func (t Totals) plus(o Totals) Totals {
 	return Totals{t.Active || o.Active, t.Made.plus(o.Made), t.Pushups.plus(o.Pushups), t.WallSits.plus(o.WallSits)}
 }
 
-func totalsOf(l store.ShotLog) Totals {
+// TotalsOf is one entry's numbers.
+func TotalsOf(l store.ShotLog) Totals {
 	return Totals{Active: true, Made: countOf(l.Makes), Pushups: countOf(l.Pushups), WallSits: countOf(l.WallSitSeconds)}
 }
 
@@ -127,7 +129,7 @@ func totalsOf(l store.ShotLog) Totals {
 func FromStore(sums []store.PlayerTotals) map[int64]Totals {
 	totals := map[int64]Totals{}
 	for _, t := range sums {
-		totals[t.PlayerID] = totalsOf(store.ShotLog{Makes: t.Makes, Pushups: t.Pushups, WallSitSeconds: t.WallSitSeconds})
+		totals[t.PlayerID] = TotalsOf(store.ShotLog{Makes: t.Makes, Pushups: t.Pushups, WallSitSeconds: t.WallSitSeconds})
 	}
 	return totals
 }
@@ -278,17 +280,40 @@ func ByPlayer(shots []store.ShotLog, r Range, now time.Time) map[int64]Totals {
 	totals := map[int64]Totals{}
 	for _, l := range shots {
 		if !l.TakenAt.Before(since) {
-			totals[l.PlayerID] = totals[l.PlayerID].plus(totalsOf(l))
+			totals[l.PlayerID] = totals[l.PlayerID].plus(TotalsOf(l))
 		}
 	}
 	return totals
+}
+
+// Day is everything logged on one calendar day.
+type Day struct {
+	Date time.Time // as midnight UTC
+	Totals
+	Shots []store.ShotLog // newest first
+}
+
+// Days groups entries, given oldest first, by their day in a time zone. The
+// newest day comes first.
+func Days(shots []store.ShotLog, loc *time.Location) []Day {
+	var days []Day
+	for _, l := range slices.Backward(shots) {
+		date := calendarDay(l.TakenAt.In(loc))
+		if n := len(days); n == 0 || !days[n-1].Date.Equal(date) {
+			days = append(days, Day{Date: date})
+		}
+		d := &days[len(days)-1]
+		d.Totals = d.Totals.plus(TotalsOf(l))
+		d.Shots = append(d.Shots, l)
+	}
+	return days
 }
 
 func byDay(shots []store.ShotLog, now time.Time) map[time.Time]Totals {
 	days := map[time.Time]Totals{}
 	for _, l := range shots {
 		d := calendarDay(l.TakenAt.In(now.Location()))
-		days[d] = days[d].plus(totalsOf(l))
+		days[d] = days[d].plus(TotalsOf(l))
 	}
 	return days
 }

@@ -75,7 +75,7 @@ type ShotForm struct {
 type ShotList struct {
 	Player   *store.Player // nil for all players
 	ReadOnly bool          // someone else's player
-	Shots    []store.ShotLog
+	Days     []stats.Day
 	Location *time.Location
 	Page     int
 	More     bool
@@ -86,7 +86,7 @@ type DashboardData struct {
 	Player   *store.Player // nil for all players
 	Summary  stats.Summary
 	ByPlayer map[int64]stats.Totals
-	Recent   []store.ShotLog
+	Recent   []stats.Day
 	Goal     *stats.Goal         // one player's next milestone, nil without entries
 	Badges   []stats.BadgeFamily // the player's, nil for all players
 	Location *time.Location
@@ -257,7 +257,25 @@ func initial(s string) string {
 	return ""
 }
 
-func day(t time.Time, loc *time.Location) string { return t.In(loc).Format("Mon, Jan 2, 2006") }
+const dayFormat = "Mon, Jan 2, 2006"
+
+func day(t time.Time, loc *time.Location) string { return t.In(loc).Format(dayFormat) }
+
+// dayDetail says how many entries a day has, and whose if it may vary.
+func dayDetail(d stats.Day, showPlayer bool) string {
+	text := fmt.Sprintf("%d entries", len(d.Shots))
+	if !showPlayer {
+		return text
+	}
+	var names []string
+	for _, l := range d.Shots {
+		if !slices.Contains(names, l.PlayerName) {
+			names = append(names, l.PlayerName)
+		}
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ") + " · " + text
+}
 
 func clock(t time.Time, loc *time.Location) string { return t.In(loc).Format("3:04 PM") }
 

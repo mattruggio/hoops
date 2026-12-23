@@ -28,7 +28,7 @@ export TEST_DATABASE_URL='postgres://postgres:postgres@localhost:54330/postgres?
 
 Rules worth knowing:
 
-- **Times** are stored in UTC and shown in the user's time zone. A "day" on the dashboard is a day in that zone.
+- **Times** are stored in UTC and shown in the user's time zone. A "day" on the dashboard is a day in that zone. Entry lists roll up by it: a day with several entries shows their totals and opens to show each one.
 - **Usernames and player names** follow one rule: up to 30 letters and numbers, with single hyphens or underscores between them. Case does not make a name different. Usernames are unique, and player names are unique per user, so `username/player` identifies a player. That is how other people see and search for them.
 - **No email address** is collected, so a forgotten password cannot be reset from the site.
 - **Passwords** are hashed with bcrypt, which salts each one.

@@ -78,13 +78,13 @@ templ Dashboard(d DashboardData) {
 	}
 }
 
-templ latestEntries(shots []store.ShotLog, player *store.Player, style entryStyle) {
+templ latestEntries(days []stats.Day, player *store.Player, style entryStyle) {
 	<section class="card">
 		<div class="card-head">
 			<h2>Latest entries</h2>
 			<a href={ templ.SafeURL(ShotList{Player: player}.path(1)) }>See all</a>
 		</div>
-		@entries(shots, style)
+		@entries(days, style)
 	</section>
 }
 
@@ -147,10 +147,10 @@ templ Shots(l ShotList) {
 		}
 	</div>
 	<section class="card">
-		if len(l.Shots) == 0 {
+		if len(l.Days) == 0 {
 			<p>No entries here.</p>
 		} else {
-			@entries(l.Shots, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil, ReadOnly: l.ReadOnly})
+			@entries(l.Days, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil, ReadOnly: l.ReadOnly})
 		}
 	</section>
 	if l.Page > 1 || l.More {

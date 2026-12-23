@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mattruggio/hoops/internal/stats"
@@ -12,7 +13,7 @@ import (
 	"github.com/mattruggio/hoops/internal/web/views"
 )
 
-const recentShots = 10
+const recentDays = 10
 
 func (s *Server) playerDashboard(w http.ResponseWriter, r *http.Request, u *store.User) {
 	players, player, err := s.playerFromPath(r, u)
@@ -63,10 +64,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, u *store.User
 		s.fail(w, r, err)
 		return
 	}
-	for i := len(shots) - 1; i >= 0 && len(d.Recent) < recentShots; i-- {
-		d.Recent = append(d.Recent, shots[i])
-	}
+	d.Recent = latestDays(shots, u.Location())
 	s.page(w, r, http.StatusOK, page, views.Dashboard(d))
+}
+
+func latestDays(shots []store.ShotLog, loc *time.Location) []stats.Day {
+	days := stats.Days(shots, loc)
+	return days[:min(len(days), recentDays)]
 }
 
 // playerFromPath finds the {id} player among the user's own.

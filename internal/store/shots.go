@@ -38,15 +38,6 @@ func (s *Store) PlayerShots(ctx context.Context, playerID int64) ([]ShotLog, err
 		WHERE p.id = $1 ORDER BY l.taken_at, l.id`, playerID)
 }
 
-// Shots pages through entries, newest first: those of one player the user may
-// see, or with playerID 0, of all their own players.
-func (s *Store) Shots(ctx context.Context, userID, playerID int64, limit, offset int) ([]ShotLog, error) {
-	return many[ShotLog](ctx, s, `
-		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id
-		WHERE CASE WHEN $2::bigint = 0 THEN p.user_id = $1 ELSE p.id = $2 AND `+visible+` END
-		ORDER BY l.taken_at DESC, l.id DESC LIMIT $3 OFFSET $4`, userID, playerID, limit, offset)
-}
-
 func (s *Store) Shot(ctx context.Context, userID, id int64) (ShotLog, error) {
 	return one[ShotLog](ctx, s, `
 		SELECT `+shotColumns+` FROM shot_logs l JOIN players p ON p.id = l.player_id

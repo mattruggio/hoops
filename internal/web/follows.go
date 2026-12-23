@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -109,14 +108,12 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request, u *store.User) 
 		return
 	}
 	now := s.now().In(u.Location())
-	recent := slices.Clone(shots[max(0, len(shots)-recentShots):])
-	slices.Reverse(recent)
 	s.page(w, r, http.StatusOK, views.Page{Title: player.Name, Nav: "players"}, views.Profile(views.ProfileData{
 		Player:   player,
 		Summary:  stats.Summarize(shots, stats.ParseRange(r.URL.Query().Get("range")), now),
 		Goal:     stats.NextGoal(stats.ByPlayer(shots, stats.AllTime, now)[player.ID]),
 		Badges:   stats.Badges(shots, now.In(player.OwnerLocation())),
-		Recent:   recent,
+		Recent:   latestDays(shots, u.Location()),
 		Location: u.Location(),
 	}))
 }

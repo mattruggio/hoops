@@ -137,7 +137,7 @@ func Earned(families []BadgeFamily) []EarnedBadge {
 // newBadges is what an entry just added earned.
 func newBadges(shots []store.ShotLog, added store.ShotLog, now time.Time) []EarnedBadge {
 	i := slices.IndexFunc(shots, func(l store.ShotLog) bool {
-		return l.TakenAt.Equal(added.TakenAt) && totalsOf(l) == totalsOf(added)
+		return l.TakenAt.Equal(added.TakenAt) && TotalsOf(l) == TotalsOf(added)
 	})
 	if i < 0 {
 		return nil

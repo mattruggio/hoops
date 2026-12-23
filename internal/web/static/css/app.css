@@ -1177,6 +1177,7 @@ progress::-moz-progress-bar {
   flex: 1;
   grid-template: "main score icon" auto "note score icon" auto / minmax(0, 1fr) auto auto;
   align-content: center;
+  align-items: center;
   gap: 0 0.75rem;
   min-width: 0;
   min-height: 3.5rem;
@@ -1207,6 +1208,47 @@ progress::-moz-progress-bar {
 
 .entry-score .none {
   display: none;
+}
+
+/* A day with several entries: its totals, which open to show each one. */
+.day {
+  flex: 1;
+  min-width: 0;
+}
+
+.day summary {
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.day summary::-webkit-details-marker {
+  display: none;
+}
+
+.day summary .icon {
+  color: var(--accent);
+  stroke-width: 3;
+  transition: transform 0.15s;
+}
+
+.day[open] summary .icon {
+  transform: rotate(180deg);
+}
+
+.day ul {
+  margin: 0 0 0.75rem;
+  padding: 0 0 0 0.875rem;
+  border-left: 2px solid var(--accent);
+  list-style: none;
+}
+
+.day ul .entry {
+  min-height: 2.75rem;
+}
+
+.day ul .entry-score strong {
+  font-weight: 600;
 }
 
 .rank {
@@ -1270,7 +1312,16 @@ progress::-moz-progress-bar {
     gap: 0 1.25rem;
   }
 
-  .entries a.entry:hover {
+  .day ul .entry {
+    grid-template-columns: 12.5rem minmax(0, 1fr) auto 1.1rem;
+  }
+
+  .day ul .entry .entry-score strong {
+    font-size: 1rem;
+  }
+
+  .entries a.entry:hover,
+  .day summary:hover {
     background: color-mix(in srgb, var(--line) 35%, transparent);
     box-shadow: -0.75rem 0 0 color-mix(in srgb, var(--line) 35%, transparent), 0.75rem 0 0 color-mix(in srgb, var(--line) 35%, transparent);
   }

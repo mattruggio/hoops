@@ -141,6 +141,11 @@ func (b *browser) logShots(player int64, date, clock string, makes, status int) 
 	return b.post("/shots", status, "player_id", fmt.Sprint(player), "date", date, "time", clock, "makes", fmt.Sprint(makes))
 }
 
+// text is a page's words without its markup.
+func text(page string) string {
+	return strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(page, " ")), " ")
+}
+
 func contains(t *testing.T, body, want string) {
 	t.Helper()
 	if !strings.Contains(body, want) {
@@ -218,9 +223,9 @@ func TestShotTimesFollowTheUsersZone(t *testing.T) {
 	if want := time.Date(2026, 10, 31, 23, 5, 0, 0, time.UTC); !stored.Equal(want) {
 		t.Errorf("stored %v, want %v", stored.UTC(), want)
 	}
-	contains(t, b.get("/shots", 200), "Sat, Oct 31, 2026 · 6:05 PM")
+	contains(t, text(b.get("/shots", 200)), "Sat, Oct 31, 2026 Jayson · 6:05 PM")
 	b.post("/account", 200, "username", "matt", "time_zone", "Asia/Tokyo")
-	contains(t, b.get("/shots", 200), "Sun, Nov 1, 2026 · 8:05 AM")
+	contains(t, text(b.get("/shots", 200)), "Sun, Nov 1, 2026 Jayson · 8:05 AM")
 	b.post("/account", 200, "username", "matt", "time_zone", "America/Chicago")
 
 	// 1:30 AM happens twice on Nov 1. Editing the count must not move the
@@ -283,6 +288,42 @@ func TestShotsTakenAreGone(t *testing.T) {
 			t.Errorf("%s shows a percentage", path)
 		}
 	}
+}
+
+func TestEntriesRollUpByDay(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC) }
+	b := a.signup("matt", "America/Chicago")
+	id, other := b.addPlayer("Jayson"), b.addPlayer("Ada")
+	b.logShots(id, "2026-05-20", "08:00", 130, 200)
+	b.logShots(id, "2026-05-20", "23:30", 210, 200) // the next day in UTC
+	b.logShots(other, "2026-05-20", "09:00", 1000, 200)
+	b.logShots(id, "2026-05-21", "09:00", 77, 200)
+
+	// Fill the rest of the first page with single days, so that a page holding
+	// 30 entries instead of 30 days would cut May 20 short.
+	if _, err := a.conn.Exec(context.Background(), `
+		INSERT INTO shot_logs (player_id, taken_at, makes)
+		SELECT $1, '2026-05-19 17:00Z'::timestamptz - n * interval '1 day', 1 FROM generate_series(0, 28) n`, id); err != nil {
+		t.Fatal(err)
+	}
+	player := fmt.Sprintf("/players/%d", id)
+	list := fmt.Sprintf("/shots?player=%d", id)
+	for _, path := range []string{player, list} {
+		page := text(b.get(path, 200))
+		contains(t, page, "Wed, May 20, 2026 2 entries 340 made 11:30 PM 210 made Edit 8:00 AM 130 made Edit")
+		contains(t, page, "Thu, May 21, 2026 9:00 AM 77 made Edit")
+	}
+	contains(t, text(b.get("/shots", 200)), "Wed, May 20, 2026 Ada, Jayson · 3 entries 1,340 made Jayson 11:30 PM 210 made Edit Ada 9:00 AM 1,000 made")
+
+	first, second := text(b.get(list, 200)), text(b.get(list+"&page=2", 200))
+	if !strings.Contains(first, "Apr 22, 2026") || strings.Contains(first, "Apr 21, 2026") || !strings.Contains(first, "Older") {
+		t.Error("the first page does not end after 30 days")
+	}
+	if !strings.Contains(second, "Apr 21, 2026") || strings.Contains(second, "Older") {
+		t.Error("the second page does not hold the last day")
+	}
+	contains(t, b.get(list+"&page=99", 200), "No entries here.")
 }
 
 func TestExtras(t *testing.T) {

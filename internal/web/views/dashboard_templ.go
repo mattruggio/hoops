@@ -273,7 +273,7 @@ func Dashboard(d DashboardData) templ.Component {
 	})
 }
 
-func latestEntries(shots []store.ShotLog, player *store.Player, style entryStyle) templ.Component {
+func latestEntries(days []stats.Day, player *store.Player, style entryStyle) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -307,7 +307,7 @@ func latestEntries(shots []store.ShotLog, player *store.Player, style entryStyle
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = entries(shots, style).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = entries(days, style).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -637,13 +637,13 @@ func Shots(l ShotList) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		if len(l.Shots) == 0 {
+		if len(l.Days) == 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 58, "<p>No entries here.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = entries(l.Shots, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil, ReadOnly: l.ReadOnly}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = entries(l.Days, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil, ReadOnly: l.ReadOnly}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
