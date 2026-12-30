@@ -31,6 +31,31 @@ templ progress(path string, s stats.Summary, goal *stats.Goal, badges []stats.Ba
 			@madeChart(newChart(s.Made, s.Unit))
 		}
 	}
+	if len(s.ShotPaces) > 0 {
+		<section class="card">
+			<h2>Shots made per calendar day</h2>
+			<p class="hint">Includes rest days, but not days before the first entry.</p>
+			<dl class="tiles">
+				for _, pace := range s.ShotPaces {
+					@tile(shotPaceLabel(pace.Months), shotPaceValue(pace.PerDay))
+				}
+			</dl>
+		</section>
+	}
+}
+
+func shotPaceLabel(months int) string {
+	if months == 0 {
+		return "All time"
+	}
+	return fmt.Sprintf("Last %d months", months)
+}
+
+func shotPaceValue(pace float64) string {
+	if pace > 0 && pace < 0.1 {
+		return "<0.1"
+	}
+	return fmt.Sprintf("%.1f", pace)
 }
 
 // tiles leaves out the numbers that were not logged in the range, so people
@@ -43,7 +68,7 @@ templ tiles(s stats.Summary) {
 					@changeNote(countChange(s.Made.N, s.Made.Previous.N))
 				}
 			}
-			@tile("Avg made a day", commas(s.Made.PerDay)) {
+			@tile("Avg made on logged days", commas(s.Made.PerDay)) {
 				best { commas(s.Made.Best) }, { s.Made.BestDay.Format("Jan 2") }
 			}
 		}

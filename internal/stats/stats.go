@@ -157,6 +157,7 @@ type Summary struct {
 	Range                   Range
 	Unit                    Unit
 	Made, Pushups, WallSits Series
+	ShotPaces               []ShotPace
 	ActiveDays              int
 	Streak                  int // days in a row with entries, through today or yesterday
 }
@@ -206,7 +207,44 @@ func Summarize(shots []store.ShotLog, r Range, now time.Time) Summary {
 	sum.Made = h.series(func(t Totals) Count { return t.Made })
 	sum.Pushups = h.series(func(t Totals) Count { return t.Pushups })
 	sum.WallSits = h.series(func(t Totals) Count { return t.WallSits })
+	sum.ShotPaces = h.shotPaces(first)
 	return sum
+}
+
+// ShotPace is the number of recorded makes per calendar day. Months is zero
+// for all time.
+type ShotPace struct {
+	Months int
+	PerDay float64
+}
+
+func (h history) shotPaces(first time.Time) []ShotPace {
+	var paces []ShotPace
+	for _, months := range []int{3, 6, 9, 12, 0} {
+		start := first
+		if months > 0 {
+			cutoff := h.today.AddDate(0, -months, 0)
+			if cutoff.Day() != h.today.Day() {
+				// Clamp a month-end overflow to the last day of the target month.
+				cutoff = cutoff.AddDate(0, 0, -cutoff.Day())
+			}
+			if day := cutoff.AddDate(0, 0, 1); day.After(start) {
+				start = day
+			}
+		}
+		var made Count
+		for d, totals := range h.days {
+			if !d.Before(start) && !d.After(h.today) {
+				made = made.plus(totals.Made)
+			}
+		}
+		if months == 0 && !made.Logged {
+			return nil
+		}
+		days := h.today.Sub(start)/(24*time.Hour) + 1
+		paces = append(paces, ShotPace{Months: months, PerDay: float64(made.N) / float64(days)})
+	}
+	return paces
 }
 
 func (h history) inRange(d time.Time) bool    { return !d.Before(h.start) && !d.After(h.today) }

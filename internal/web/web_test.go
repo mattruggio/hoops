@@ -594,7 +594,7 @@ func TestFollowingTakesApproval(t *testing.T) {
 		t.Error("an answered request is still counted")
 	}
 	page = fan.get(profile, 200)
-	for _, want := range []string{"Star", "Coach-Nay", "Shots made per day", "Next up: 100 made", "Unfollow", photo} {
+	for _, want := range []string{"Star", "Coach-Nay", "Shots made per day", "Avg made on logged days", "Shots made per calendar day", "<dt>Last 12 months</dt><dd><strong>10.5</strong>", "Next up: 100 made", "Unfollow", photo} {
 		contains(t, page, want)
 	}
 	fan.get(photo, 200)

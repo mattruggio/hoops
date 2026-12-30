@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"slices"
 	"testing"
 	"time"
 	_ "time/tzdata"
@@ -88,6 +89,54 @@ func TestBlanksAreNotZeros(t *testing.T) {
 	zero := Summarize([]store.ShotLog{shot(t, "2026-06-10 16:00", 0)}, Week, now)
 	if !zero.Made.Logged || zero.Pushups.Logged {
 		t.Errorf("made logged = %v, push-ups logged = %v, want true and false", zero.Made.Logged, zero.Pushups.Logged)
+	}
+}
+
+func TestCalendarDayShotPaceWindows(t *testing.T) {
+	now := chicago(t, "2026-05-31 12:00")
+	s := Summarize([]store.ShotLog{
+		shot(t, "2025-05-17 17:00", 15),
+		shot(t, "2025-08-31 17:00", 92),
+		shot(t, "2025-11-30 18:00", 91),
+		shot(t, "2026-03-01 05:59", 90), // Still Feb 28 locally.
+		shot(t, "2026-05-31 15:00", 40),
+		shot(t, "2026-05-31 16:00", 52),
+		shot(t, "2026-06-01 17:00", 300),
+	}, Week, now)
+	want := []ShotPace{{3, 1}, {6, 1}, {9, 1}, {12, 1}, {0, 1}}
+	if !slices.Equal(s.ShotPaces, want) {
+		t.Errorf("calendar paces = %v, want %v", s.ShotPaces, want)
+	}
+	if s.Made.PerDay != 92 {
+		t.Errorf("logged-day average = %d, want 92", s.Made.PerDay)
+	}
+}
+
+func TestCalendarDayShotPaceStartsAtFirstEntry(t *testing.T) {
+	now := chicago(t, "2026-03-10 20:00")
+	conditioning := shot(t, "2026-03-07 06:00", blank)
+	pushups := 20
+	conditioning.Pushups = &pushups
+	shots := []store.ShotLog{
+		conditioning,
+		shot(t, "2026-03-11 01:00", 10), // Mar 10 locally, four days after counting Mar 7.
+	}
+	s := Summarize(shots, AllTime, now)
+	want := []ShotPace{{3, 2.5}, {6, 2.5}, {9, 2.5}, {12, 2.5}, {0, 2.5}}
+	if !slices.Equal(s.ShotPaces, want) {
+		t.Errorf("calendar paces = %v, want %v", s.ShotPaces, want)
+	}
+	if got := Summarize(shots[:1], AllTime, now).ShotPaces; len(got) != 0 {
+		t.Errorf("conditioning without shots got calendar paces %v", got)
+	}
+}
+
+func TestCalendarDayShotPaceShowsInactiveWindows(t *testing.T) {
+	now := chicago(t, "2026-06-10 12:00")
+	s := Summarize([]store.ShotLog{shot(t, "2025-06-11 17:00", 365)}, Month, now)
+	want := []ShotPace{{3, 0}, {6, 0}, {9, 0}, {12, 1}, {0, 1}}
+	if !slices.Equal(s.ShotPaces, want) {
+		t.Errorf("calendar paces = %v, want %v", s.ShotPaces, want)
 	}
 }
 
