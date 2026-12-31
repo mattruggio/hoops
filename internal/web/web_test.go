@@ -813,3 +813,21 @@ func TestLoginIsRateLimited(t *testing.T) {
 	}
 	contains(t, b.post("/login", 200, "username", "matt", "password", "guess"), "Too many attempts.")
 }
+
+func TestPlayerSearchIsRateLimited(t *testing.T) {
+	a := newApp(t)
+	b, other := a.signup("matt", "UTC"), a.signup("fan", "UTC")
+	other.addPlayer("Maya")
+	for range 60 {
+		b.get("/find?q=maya", 200)
+	}
+	page := b.get("/find?q=maya", 200)
+	contains(t, page, "a lot of searches")
+	if got := names(page); got != "[]" {
+		t.Errorf("searching past the limit still finds %s", got)
+	}
+	if page = b.get("/find", 200); strings.Contains(page, "a lot of searches") {
+		t.Error("the page without a search is limited too")
+	}
+	contains(t, other.get("/find?q=maya", 200), "Maya")
+}

@@ -4,14 +4,17 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/mattruggio/hoops/internal/store"
 	"github.com/mattruggio/hoops/internal/web/views"
 )
 
-// rateLimit allows max requests per window from one IP, counted in memory.
+// rateLimit allows max requests per window from one IP or account, counted in
+// memory.
 type rateLimit struct {
 	max    int
 	window time.Duration
@@ -37,13 +40,25 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (l *rateLimit) exceeded(ip string, now time.Time) bool {
+// wrapSearch counts by account instead, and only requests that search, so the
+// page itself always opens.
+func (l *rateLimit) wrapSearch(next userHandler) userHandler {
+	return func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		if r.URL.Query().Get("q") != "" && l.exceeded(strconv.FormatInt(u.ID, 10), time.Now()) {
+			redirect(w, r, l.path, views.Flash{Alert: l.alert})
+			return
+		}
+		next(w, r, u)
+	}
+}
+
+func (l *rateLimit) exceeded(who string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.hits == nil {
 		l.hits = map[string]*rateWindow{}
 	}
-	w := l.hits[ip]
+	w := l.hits[who]
 	if w == nil || !now.Before(w.resetAt) {
 		for key, old := range l.hits {
 			if !now.Before(old.resetAt) {
@@ -51,7 +66,7 @@ func (l *rateLimit) exceeded(ip string, now time.Time) bool {
 			}
 		}
 		w = &rateWindow{resetAt: now.Add(l.window)}
-		l.hits[ip] = w
+		l.hits[who] = w
 	}
 	w.count++
 	return w.count > l.max
