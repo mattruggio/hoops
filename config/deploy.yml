@@ -1,5 +1,4 @@
-# Deploys the app to the shared droplet (github.com/mattruggio/droplet owns
-# Postgres and its backups).
+# Deploys hoops.rugg.io. See docs/deploy.md.
 service: hoops
 image: mattruggio/hoops
 

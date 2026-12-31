@@ -41,7 +41,7 @@ func About() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<article class=\"prose\"><h1>About Hoops</h1><p class=\"lead\">Hoops started with one player: my son.</p><p>I wanted a simple way to keep track of his basketball progress in the off-season: how many shots he was making, and whether the work was adding up.</p><p>That's still all it does. Log the shots, watch the numbers climb, and get back in the gym tomorrow. If you have a player putting in that kind of work, or you are one, I hope it helps you too.</p><p>Have an idea or found a problem? <a href=\"/contact\">Send me a message</a>.</p></article>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<article class=\"prose\"><h1>About Hoops</h1><p class=\"lead\">Hoops started with one player: my son.</p><p>I wanted a simple way to keep track of his basketball progress in the off-season: how many shots he was making, and whether the work was adding up.</p><p>That's still all it does. Log the shots, watch the numbers climb, and get back in the gym tomorrow. If you have a player putting in that kind of work, or you are one, I hope it helps you too.</p><p>Have an idea or found a problem? <a href=\"/contact\">Send me a message</a>. The code is <a href=\"https://github.com/mattruggio/hoops\">open source</a>, too.</p></article>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
