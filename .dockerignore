@@ -1,0 +1,7 @@
+.git
+.github
+.kamal
+config
+tmp
+bin
+*.test

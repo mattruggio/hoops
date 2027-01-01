@@ -1,0 +1,127 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/store"
+	"net/url"
+	"time"
+)
+
+// MessageMax is the longest contact message, in characters.
+const MessageMax = 5000
+
+type ContactForm struct {
+	Name, Email, Message string
+	Errors               Errors
+}
+
+templ About() {
+	<article class="prose">
+		<h1>About Hoops</h1>
+		<p class="lead">Hoops started with one player: my son.</p>
+		<p>I wanted a simple way to keep track of his basketball progress in the off-season: how many shots he was making, and whether the work was adding up.</p>
+		<p>That's still all it does. Log the shots, watch the numbers climb, and get back in the gym tomorrow. If you have a player putting in that kind of work, or you are one, I hope it helps you too.</p>
+		<p>Have an idea or found a problem? <a href="/contact">Send me a message</a>. The code is <a href="https://github.com/mattruggio/hoops">open source</a>, too.</p>
+	</article>
+}
+
+templ Contact(f ContactForm) {
+	<section class="narrow">
+		<h1>Contact us</h1>
+		<form class="card" method="post" action="/contact">
+			<p>Question, idea, or something not working? We'd like to hear it. You don't need an account.</p>
+			@field("name", "Your name", "", f.Errors["name"], templ.Attributes{
+				"value": f.Name, "required": true, "maxlength": "60", "autocomplete": "name",
+			})
+			@field("email", "Your email", "Only used to reply to you.", f.Errors["email"], templ.Attributes{
+				"type": "email", "value": f.Email, "required": true, "maxlength": "254", "autocomplete": "email",
+			})
+			<div class="field">
+				<label for="message">Message</label>
+				<textarea
+					id="message"
+					name="message"
+					rows="6"
+					required
+					maxlength={ fmt.Sprint(MessageMax) }
+					if f.Errors["message"] != "" {
+						aria-invalid="true"
+						aria-describedby="message-note"
+					}
+				>{ f.Message }</textarea>
+				@fieldNote("message", "", f.Errors["message"])
+			</div>
+			<div hidden>
+				<label for="website">Leave this blank</label>
+				<input id="website" name="website" tabindex="-1" autocomplete="off"/>
+			</div>
+			<button class="button">Send message</button>
+		</form>
+	</section>
+}
+
+templ Inbox(messages []store.ContactMessage, loc *time.Location) {
+	<section class="narrow">
+		<h1>Messages</h1>
+		if len(messages) == 0 {
+			<p>No messages. All caught up.</p>
+		}
+		for _, m := range messages {
+			<article class="card message">
+				<div class="card-head">
+					<h2>{ m.Name }</h2>
+					<small>{ day(m.CreatedAt, loc) } · { clock(m.CreatedAt, loc) }</small>
+				</div>
+				<a href={ templ.SafeURL("mailto:" + url.PathEscape(m.Email)) }>{ m.Email }</a>
+				<p>{ m.Message }</p>
+				<form method="post" action={ templ.SafeURL(fmt.Sprintf("/messages/%d/delete", m.ID)) } data-turbo-confirm="Delete this message?">
+					<button class="link danger">Delete</button>
+				</form>
+			</article>
+		}
+	</section>
+}
+
+templ Privacy() {
+	<article class="prose">
+		<h1>Privacy policy</h1>
+		<p class="hint">Last updated December 22, 2026</p>
+		<p>Hoops is a hobby project for tracking basketball shots. We collect as little as we can: what you type in, and what it takes to keep the site running.</p>
+		<h2>What we collect</h2>
+		<ul>
+			<li><strong>Your account:</strong> your username, time zone, and a securely hashed password. We never store the password itself. You can add a photo if you like.</li>
+			<li><strong>Your players:</strong> their names and, if you add them, teams and photos.</li>
+			<li><strong>Your entries:</strong> the dates, times, numbers, and notes you enter.</li>
+			<li><strong>Follows:</strong> who you ask to follow, and who you approve to follow your players.</li>
+			<li><strong>Messages:</strong> the name, email address, and message you send through the contact form, so we can reply.</li>
+			<li><strong>Server logs:</strong> requests to the site, which can include your IP address and browser. They help us fix problems and stop abuse, and are overwritten as new ones come in.</li>
+		</ul>
+		<p>Photos are shrunk when you upload them, which also removes hidden details such as where they were taken.</p>
+		<h2>What we don't do</h2>
+		<ul>
+			<li>We don't sell your data, or share it for advertising.</li>
+			<li>We don't use ads, analytics, or trackers.</li>
+			<li>We don't ask for an email address when you sign up.</li>
+		</ul>
+		<h2>Who can see what</h2>
+		<ul>
+			<li><strong>Anyone with an account</strong> can search for a player by name or username. All they see is the player's name and your username.</li>
+			<li><strong>People you approve</strong> can also see that player's photo, charts, streaks, badges, and entries, with their dates, times, numbers, and notes. You approve each person for each player, and can remove them at any time on the player's page.</li>
+			<li><strong>Only you</strong> can see your players' teams and your own photo.</li>
+			<li><strong>The people who run Hoops</strong> can access what is stored when they need to, to run the site and answer messages.</li>
+		</ul>
+		<p>Nothing about you or your players can be seen without an account.</p>
+		<h2>Kids</h2>
+		<p>You must be at least 13 to create an account. Parents and guardians are welcome to track a younger child from their own account.</p>
+		<p>Only add a child if you are their parent or guardian, or have permission from one. Since people with an account can find player names, consider using a first name or a nickname. If you think a child under 13 has an account, or a child was added without permission, <a href="/contact">tell us</a> and we'll delete it.</p>
+		<h2>Cookies</h2>
+		<p>We use two cookies, both needed for the site to work. One keeps you logged in, and one briefly carries messages such as "Player saved" to the next page. Neither tracks you.</p>
+		<h2>Keeping and deleting your data</h2>
+		<p>You can edit or delete entries, players, and photos whenever you like. Deleting your account on the <a href="/account">account page</a> erases it right away, along with your players and their shots. Backup copies are gone within about six weeks.</p>
+		<p>Contact messages aren't tied to your account. We keep them until they're dealt with, and will delete yours sooner if you ask.</p>
+		<h2>Where it's stored</h2>
+		<p>Hoops runs on a server we rent from DigitalOcean.</p>
+		<h2>Changes and questions</h2>
+		<p>If this policy changes, the date at the top will too. For questions, or a copy of your data, <a href="/contact">contact us</a>.</p>
+	</article>
+}

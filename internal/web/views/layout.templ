@@ -1,0 +1,327 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/stats"
+	"github.com/mattruggio/hoops/internal/store"
+)
+
+templ Layout(p Page) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>
+				if p.Title != "" {
+					{ p.Title } · 
+				}
+				Hoops
+			</title>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="description" content="Every shot counts. Track the shots you make in the gym and watch the work add up."/>
+			<meta name="theme-color" content="#f6efe3" media="(prefers-color-scheme: light)"/>
+			<meta name="theme-color" content="#17130f" media="(prefers-color-scheme: dark)"/>
+			<meta name="apple-mobile-web-app-title" content="Hoops"/>
+			<link rel="manifest" href="/manifest.webmanifest"/>
+			<link rel="icon" href="/icon.svg" type="image/svg+xml"/>
+			<link rel="apple-touch-icon" href="/icon-180.png"/>
+			<link rel="stylesheet" href={ p.Assets.Stylesheet } data-turbo-track="reload"/>
+			@templ.Raw(`<script type="importmap">` + p.Assets.ImportMap + `</script>`)
+			for _, href := range p.Assets.Preloads {
+				<link rel="modulepreload" href={ href }/>
+			}
+			<script type="module" src={ p.Assets.Entry } data-turbo-track="reload"></script>
+		</head>
+		<body class={ templ.KV("signed-in", p.User != nil) }>
+			<header class="top">
+				<a class="brand" href="/">
+					@icon("ball")
+					Hoops
+				</a>
+				<nav class="nav" aria-label="Main">
+					if p.User != nil {
+						@navLink("/", "Home", "chart", p.Nav == "home")
+						@navLink("/players", "Players", "people", p.Nav == "players")
+						@navLink("/find", "Find", "search", p.Nav == "find") {
+							if p.User.Requests > 0 {
+								<b class="unread">{ fmt.Sprint(p.User.Requests) }<span class="sr-only">{ " follow " + requestWord(p.User.Requests) }</span></b>
+							}
+						}
+						@navLink("/account", "Account", "person", p.Nav == "account")
+						@navLink(newShotPath(p.PlayerID), "Log", "plus", p.Nav == "log")
+					} else {
+						@navLink("/login", "Log in", "person", p.Nav == "login")
+						@navLink("/signup", "Sign up", "plus", p.Nav == "signup")
+					}
+				</nav>
+			</header>
+			<main>
+				if p.Flash.Notice != "" {
+					<p class="flash" role="status" data-turbo-temporary>{ p.Flash.Notice }</p>
+				}
+				if p.Flash.Alert != "" {
+					<p class="flash alert" role="alert" data-turbo-temporary>{ p.Flash.Alert }</p>
+				}
+				{ children... }
+			</main>
+			<footer class="footer">
+				<a href="/about">About</a>
+				<a href="/contact">Contact</a>
+				<a href="/privacy">Privacy</a>
+			</footer>
+		</body>
+	</html>
+}
+
+templ navLink(href, label, iconName string, active bool) {
+	<a
+		href={ templ.SafeURL(href) }
+		class={ "nav-" + iconName }
+		if active {
+			aria-current="page"
+		}
+	>
+		@icon(iconName)
+		<span>{ label }</span>
+		{ children... }
+	</a>
+}
+
+func requestWord(n int) string {
+	if n == 1 {
+		return "request"
+	}
+	return "requests"
+}
+
+templ icon(name string) {
+	<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+		switch name {
+			case "ball":
+				<circle cx="12" cy="12" r="9.5"></circle>
+				<path d="M2.5 12h19M12 2.5v19M5.2 5.4c4.3 3.4 4.3 9.8 0 13.2M18.8 5.4c-4.3 3.4-4.3 9.8 0 13.2"></path>
+			case "chart":
+				<path d="M4 20V11M10 20V4M16 20v-6M21 20H2.500"></path>
+			case "plus":
+				<path d="M12 5v14M5 12h14"></path>
+			case "search":
+				<circle cx="10.5" cy="10.5" r="6.5"></circle>
+				<path d="M15.500 15.500L21 21"></path>
+			case "person":
+				<circle cx="12" cy="8" r="4"></circle>
+				<path d="M4.500 20.500c1-4.200 4-6 7.500-6s6.500 1.800 7.500 6"></path>
+			case "people":
+				<circle cx="9" cy="8" r="3.500"></circle>
+				<path d="M2.500 20c.700-3.800 3.200-5.500 6.500-5.500s5.800 1.700 6.500 5.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.900c2 .700 3.200 2.400 3.600 5.100"></path>
+			case "caret":
+				<path d="M6 9l6 6 6-6"></path>
+			case "edit":
+				<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"></path>
+		}
+	</svg>
+}
+
+templ Message(title, text string) {
+	<section class="empty">
+		<h1>{ title }</h1>
+		<p>{ text }</p>
+		<a class="button" href="/">Go to the dashboard</a>
+	</section>
+}
+
+// playerBadge is a player's photo, or their initial without one.
+templ playerBadge(p store.Player) {
+	if p.AvatarVersion != "" {
+		<img class="face" src={ playerPhotoPath(p.ID, p.AvatarVersion) } alt="" loading="lazy"/>
+	} else {
+		<span class="face" aria-hidden="true">{ initial(p.Name) }</span>
+	}
+}
+
+templ userPhoto(id int64, username, version, class string) {
+	if version != "" {
+		<img class={ "photo", class } src={ fmt.Sprintf("/avatars/users/%d?v=%s", id, version) } alt="" loading="lazy"/>
+	} else {
+		<span class={ "photo", class } aria-hidden="true">{ initial(username) }</span>
+	}
+}
+
+// photoCard uploads to action, and removes the photo at action/delete.
+templ photoCard(action, version, problem string) {
+	<div class="card">
+		<h2>Photo</h2>
+		<form method="post" action={ templ.SafeURL(action) } enctype="multipart/form-data">
+			@field("avatar", "Choose a photo", "JPEG, PNG, or WebP, up to 15 MB.", problem, templ.Attributes{
+				"type": "file", "required": true, "accept": "image/jpeg,image/png,image/webp",
+			})
+			<button class="button">Upload photo</button>
+		</form>
+		if version != "" {
+			<form method="post" action={ templ.SafeURL(action + "/delete") }>
+				<button class="link">Remove photo</button>
+			</form>
+		}
+	</div>
+}
+
+// field is a labeled input. Attributes go straight onto the input.
+templ field(name, label, hint, problem string, attrs templ.Attributes) {
+	<div class="field">
+		<label for={ name }>{ label }</label>
+		<input
+			id={ name }
+			name={ name }
+			if problem != "" {
+				aria-invalid="true"
+			}
+			if problem != "" || hint != "" {
+				aria-describedby={ name + "-note" }
+			}
+			{ attrs... }
+		/>
+		@fieldNote(name, hint, problem)
+	</div>
+}
+
+templ fieldNote(name, hint, problem string) {
+	if problem != "" {
+		<p class="problem" id={ name + "-note" }>{ problem }</p>
+	} else if hint != "" {
+		<p class="hint" id={ name + "-note" }>{ hint }</p>
+	}
+}
+
+templ usernameField(value, problem string) {
+	@field("username", "Username", "Letters, numbers, hyphens, and underscores. People can find your players by it.", problem, templ.Attributes{
+		"value": value, "required": true, "maxlength": fmt.Sprint(NameMax), "pattern": NamePattern,
+		"title":        "Letters and numbers, with single hyphens or underscores between them",
+		"autocomplete": "username", "autocapitalize": "none", "autocorrect": "off", "spellcheck": "false",
+	})
+}
+
+templ zoneField(selected, problem string) {
+	<div class="field">
+		<label for="time_zone">Time zone</label>
+		<select
+			id="time_zone"
+			name="time_zone"
+			required
+			if selected == "" {
+				data-controller="time-zone"
+			}
+			if problem != "" {
+				aria-invalid="true"
+				aria-describedby="time_zone-note"
+			}
+		>
+			if selected == "" {
+				<option value="">Choose one</option>
+			}
+			for _, g := range zoneGroups(selected) {
+				<optgroup label={ g.Name }>
+					for _, z := range g.Zones {
+						<option value={ z } selected?={ z == selected }>{ zoneName(z) }</option>
+					}
+				</optgroup>
+			}
+		</select>
+		@fieldNote("time_zone", "", problem)
+	</div>
+}
+
+// entries lists days. One with several entries adds them up, and opens to
+// show each. One with a single entry is just that entry.
+templ entries(days []stats.Day, d entryStyle) {
+	<ul class="entries">
+		for _, g := range days {
+			<li>
+				if len(g.Shots) == 1 {
+					@entry(g.Shots[0], d) {
+						{ g.Date.Format(dayFormat) }
+						<small>
+							if d.ShowPlayer {
+								{ g.Shots[0].PlayerName } · 
+							}
+							{ clock(g.Shots[0].TakenAt, d.Location) }
+						</small>
+					}
+				} else {
+					<details class="day">
+						<summary class="entry">
+							<span class="entry-main">
+								{ g.Date.Format(dayFormat) }
+								<small>{ dayDetail(g, d.ShowPlayer) }</small>
+							</span>
+							@score(g.Totals)
+							@icon("caret")
+						</summary>
+						<ul>
+							for _, l := range g.Shots {
+								<li>
+									@entry(l, d) {
+										if d.ShowPlayer {
+											{ l.PlayerName }
+											<small>{ clock(l.TakenAt, d.Location) }</small>
+										} else {
+											{ clock(l.TakenAt, d.Location) }
+										}
+									}
+								</li>
+							}
+						</ul>
+					</details>
+				}
+			</li>
+		}
+	</ul>
+}
+
+// entry links to its form, unless it is someone else's. The children name it.
+templ entry(l store.ShotLog, d entryStyle) {
+	if d.ReadOnly {
+		<div class="entry">
+			@entryContent(l) {
+				{ children... }
+			}
+		</div>
+	} else {
+		<a class="entry" href={ templ.SafeURL(fmt.Sprintf("/shots/%d/edit", l.ID)) }>
+			@entryContent(l) {
+				{ children... }
+			}
+			@icon("edit")
+			<span class="sr-only">Edit</span>
+		</a>
+	}
+}
+
+templ entryContent(l store.ShotLog) {
+	<span class="entry-main">
+		{ children... }
+		if Counts(l) == "" {
+			<small>No makes logged</small>
+		}
+	</span>
+	if l.Note != "" {
+		<small class="note">{ l.Note }</small>
+	}
+	@score(stats.TotalsOf(l))
+}
+
+templ score(t stats.Totals) {
+	<span class="entry-score">
+		@scoreNumber(t.Made, commas, "made")
+		@scoreNumber(t.Pushups, commas, "push-ups")
+		@scoreNumber(t.WallSits, duration, "wall sits")
+	</span>
+}
+
+// scoreNumber keeps its place when it was not logged, so that wide screens
+// can line the numbers up in columns.
+templ scoreNumber(c stats.Count, format func(int) string, label string) {
+	if c.Logged {
+		<span><strong>{ format(c.N) }</strong> { label }</span>
+	} else {
+		<span class="none"></span>
+	}
+}

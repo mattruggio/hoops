@@ -1,0 +1,32 @@
+# Deploys hoops.rugg.io. See docs/deploy.md.
+service: hoops
+image: mattruggio/hoops
+
+servers:
+  web:
+    - <%= ENV.fetch("DROPLET_HOST") %>
+
+proxy:
+  ssl: true
+  host: hoops.rugg.io
+  app_port: 8080
+  healthcheck:
+    path: /up
+    interval: 2
+    timeout: 60
+
+registry:
+  server: ghcr.io
+  username: mattruggio
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+env:
+  secret:
+    - DATABASE_URL
+
+aliases:
+  logs: app logs -f

@@ -1,0 +1,176 @@
+package views
+
+import (
+	"github.com/mattruggio/hoops/internal/stats"
+	"github.com/mattruggio/hoops/internal/store"
+	"strings"
+	"time"
+)
+
+type entryStyle struct {
+	Location   *time.Location
+	ShowPlayer bool
+	ReadOnly   bool
+}
+
+templ Dashboard(d DashboardData) {
+	if len(d.Players) == 0 {
+		<section class="empty">
+			<h1>Build your roster</h1>
+			<p>Add a player, then log their workouts to see how they're trending.</p>
+			<a class="button" href="/players/new">Add your first player</a>
+		</section>
+	} else {
+		<nav class="chips" aria-label="Players">
+			@chip(dashboardPath(nil, d.Summary.Range), "All players", d.Player == nil)
+			for _, p := range d.Players {
+				@chip(dashboardPath(&p, d.Summary.Range), p.Name, d.Player != nil && d.Player.ID == p.ID)
+			}
+			<a class="chip add" href="/players/new">+ Add player</a>
+		</nav>
+		<div class="heading">
+			if d.Player != nil {
+				@playerBadge(*d.Player)
+				<div>
+					<h1>{ d.Player.Name }</h1>
+					<a class="subtle" href={ templ.SafeURL(PlayerPath(d.Player.ID) + "/edit") }>Edit player</a>
+					<a class="subtle" href={ templ.SafeURL(PlayerPath(d.Player.ID) + "/edit#followers") }>{ plural(followerCount(d.Followers), "follower") }</a>
+				</div>
+				<a class="button" href={ templ.SafeURL(newShotPath(d.Player.ID)) }>Log entry</a>
+			} else {
+				<h1>All players</h1>
+				<a class="button" href="/shots/new">Log entry</a>
+			}
+		</div>
+		if d.Player != nil && len(d.Player.Teams) > 0 {
+			<ul class="teams" aria-label="Teams">
+				for _, t := range d.Player.Teams {
+					<li>{ t }</li>
+				}
+			</ul>
+		}
+		@progress(dashboardPath(d.Player, stats.Month), d.Summary, d.Goal, d.Badges)
+		if d.Player == nil {
+			@roster(d)
+		}
+		if len(d.Recent) > 0 {
+			@latestEntries(d.Recent, d.Player, entryStyle{Location: d.Location, ShowPlayer: d.Player == nil})
+		}
+	}
+	if following := (FindData{Follows: d.Follows}).follows(store.Approved); len(following) > 0 {
+		<section class="card">
+			<div class="card-head">
+				<h2>Following</h2>
+				<a href="/find">Find players</a>
+			</div>
+			<ul class="entries">
+				for _, p := range following {
+					<li>
+						<a href={ templ.SafeURL(PlayerPath(p.ID)) }>
+							@playerPreview(p) {
+								<small>{ totalsText(d.FollowTotals[p.ID]) }</small>
+							}
+						</a>
+					</li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+templ latestEntries(days []stats.Day, player *store.Player, style entryStyle) {
+	<section class="card">
+		<div class="card-head">
+			<h2>Latest entries</h2>
+			<a href={ templ.SafeURL(ShotList{Player: player}.path(1)) }>See all</a>
+		</div>
+		@entries(days, style)
+	</section>
+}
+
+templ chip(href, label string, active bool) {
+	<a
+		class="chip"
+		href={ templ.SafeURL(href) }
+		if active {
+			aria-current="page"
+		}
+	>{ label }</a>
+}
+
+templ segment(href, label string, active bool) {
+	<a
+		href={ templ.SafeURL(href) }
+		if active {
+			aria-current="page"
+		}
+	>{ label }</a>
+}
+
+templ roster(d DashboardData) {
+	<section class="card">
+		<h2>Roster</h2>
+		<ul class="entries">
+			for _, p := range d.Players {
+				<li>
+					<a href={ templ.SafeURL(dashboardPath(&p, d.Summary.Range)) }>
+						@playerBadge(p)
+						<span class="entry-main">
+							<strong>{ p.Name }</strong>
+							if len(p.Teams) > 0 {
+								<small>{ strings.Join(p.Teams, " · ") }</small>
+							}
+							<small>{ totalsText(d.ByPlayer[p.ID]) }</small>
+						</span>
+					</a>
+				</li>
+			}
+		</ul>
+	</section>
+}
+
+templ Shots(l ShotList) {
+	<div class="heading">
+		<div>
+			<h1>All entries</h1>
+			if l.Player != nil {
+				<a class="subtle" href={ templ.SafeURL(PlayerPath(l.Player.ID)) }>{ l.Player.Name }</a>
+			} else {
+				<span class="subtle">All players</span>
+			}
+		</div>
+		if l.ReadOnly {
+		} else if l.Player != nil {
+			<a class="button" href={ templ.SafeURL(newShotPath(l.Player.ID)) }>Log entry</a>
+		} else {
+			<a class="button" href="/shots/new">Log entry</a>
+		}
+	</div>
+	<section class="card">
+		if len(l.Days) == 0 {
+			<p>No entries here.</p>
+		} else {
+			@entries(l.Days, entryStyle{Location: l.Location, ShowPlayer: l.Player == nil, ReadOnly: l.ReadOnly})
+		}
+	</section>
+	if l.Page > 1 || l.More {
+		<nav class="pager" aria-label="Pages">
+			if l.Page > 1 {
+				<a class="button quiet" href={ templ.SafeURL(l.path(l.Page - 1)) }>Newer</a>
+			}
+			if l.More {
+				<a class="button quiet" href={ templ.SafeURL(l.path(l.Page + 1)) }>Older</a>
+			}
+		</nav>
+	}
+}
+
+func followerCount(followers []store.Follower) int {
+	n := 0
+	for _, f := range followers {
+		if f.Approved {
+			n++
+		}
+	}
+	return n
+}

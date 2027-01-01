@@ -1,0 +1,113 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/stats"
+	"github.com/mattruggio/hoops/internal/store"
+	"strings"
+)
+
+// shelfSize is how many of the latest badges a player's page shows.
+const shelfSize = 6
+
+// badgeShelf is a player's latest badges, with a link to all of them.
+templ badgeShelf(families []stats.BadgeFamily, path string) {
+	<section class="card">
+		<div class="card-head">
+			<h2>Badges</h2>
+			<a href={ templ.SafeURL(path) }>{ badgeCount(families) }</a>
+		</div>
+		@badgeList(latest(stats.Earned(families)))
+	</section>
+}
+
+templ badgeList(badges []stats.EarnedBadge) {
+	<ul class="badges">
+		for _, b := range badges {
+			@badge(b.Family, b.Badge)
+		}
+	</ul>
+}
+
+templ badge(f stats.BadgeFamily, b stats.Badge) {
+	<li class={ "badge", f.Key, templ.KV("locked", b.Earned.IsZero()), templ.KV("new", b.New) }>
+		<span class="medal" aria-hidden="true">{ shortNumber(b.Target) }</span>
+		<strong>{ b.Name }</strong>
+		<small>{ badgeLabel(f, b) }</small>
+		if b.New {
+			<small class="when">New today!</small>
+		} else if !b.Earned.IsZero() {
+			<small class="when">{ b.Earned.Format("Jan 2, 2006") }</small>
+		} else {
+			<small class="when">{ badgeProgress(f, b) }</small>
+		}
+	</li>
+}
+
+// Badges is every badge a player has or could earn.
+templ Badges(p store.PlayerCard, families []stats.BadgeFamily) {
+	<div class="heading">
+		@playerBadge(cardPlayer(p))
+		<div>
+			<h1>Badges</h1>
+			<a class="subtle" href={ templ.SafeURL(PlayerPath(p.ID)) }>{ p.Name }</a>
+		</div>
+		if len(families) > 0 {
+			<strong>{ badgeCount(families) }</strong>
+		}
+	</div>
+	if len(families) == 0 {
+		<section class="card empty">
+			<h2>No badges yet</h2>
+			<p>The first one comes with the first workout logged.</p>
+		</section>
+	}
+	for _, f := range families {
+		<section class="card">
+			<h2>{ f.Title }</h2>
+			<ul class="badges">
+				for _, b := range f.Badges {
+					@badge(f, b)
+				}
+			</ul>
+		</section>
+	}
+}
+
+func badgeCount(families []stats.BadgeFamily) string {
+	total := 0
+	for _, f := range families {
+		total += len(f.Badges)
+	}
+	return fmt.Sprintf("%d of %d", len(stats.Earned(families)), total)
+}
+
+func latest(badges []stats.EarnedBadge) []stats.EarnedBadge {
+	return badges[:min(len(badges), shelfSize)]
+}
+
+// badgeLabel says what a badge is for, such as "100 shots made".
+func badgeLabel(f stats.BadgeFamily, b stats.Badge) string {
+	if b.Target == 1 {
+		return "1 " + strings.Replace(f.Label, "days", "day", 1)
+	}
+	return commas(b.Target) + " " + f.Label
+}
+
+// badgeProgress is how close a locked badge is. Streaks and big days start
+// over instead of adding up, so for those it is the player's best.
+func badgeProgress(f stats.BadgeFamily, b stats.Badge) string {
+	switch f.Key {
+	case "weeks", "streak", "bigday":
+		return "best: " + commas(f.Value)
+	}
+	return commas(b.Target-f.Value) + " to go"
+}
+
+// shortNumber fits a target on a medal: 100, 2.5K, 100K.
+func shortNumber(n int) string {
+	if n < 1_000 {
+		return fmt.Sprint(n)
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000), ".0") + "K"
+}

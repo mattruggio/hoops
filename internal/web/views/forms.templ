@@ -1,0 +1,245 @@
+package views
+
+import (
+	"fmt"
+	"github.com/mattruggio/hoops/internal/store"
+	"strings"
+)
+
+templ Signup(f SignupForm) {
+	<section class="narrow">
+		<h1>Create your account</h1>
+		<form class="card" method="post" action="/signup">
+			@usernameField(f.Username, f.Errors["username"])
+			@newPasswordField("password", "Password", f.Errors["password"])
+			@zoneField(f.TimeZone, f.Errors["time_zone"])
+			<button class="button">Sign up</button>
+		</form>
+		<p>Already have an account? <a href="/login">Log in</a></p>
+		<p class="hint">You must be at least 13 to sign up. See our <a href="/privacy">privacy policy</a>.</p>
+	</section>
+}
+
+templ Login(f LoginForm) {
+	<section class="narrow">
+		<h1>Log in</h1>
+		<form class="card" method="post" action="/login">
+			<input type="hidden" name="next" value={ f.Next }/>
+			if f.Error != "" {
+				<p class="problem" role="alert">{ f.Error }</p>
+			}
+			@field("username", "Username", "", "", templ.Attributes{
+				"value": f.Username, "required": true, "autocomplete": "username",
+				"autocapitalize": "none", "autocorrect": "off", "spellcheck": "false",
+			})
+			@passwordField("password", "Password", "")
+			<button class="button">Log in</button>
+		</form>
+		<p>New here? <a href="/signup">Create an account</a></p>
+	</section>
+}
+
+templ passwordField(name, label, problem string) {
+	@field(name, label, "", problem, templ.Attributes{"type": "password", "required": true, "autocomplete": "current-password"})
+}
+
+templ newPasswordField(name, label, problem string) {
+	@field(name, label, "At least 8 characters.", problem, templ.Attributes{
+		"type": "password", "required": true, "minlength": "8", "maxlength": "72", "autocomplete": "new-password",
+	})
+}
+
+// passwordOwner tells password managers whose password a form is about.
+templ passwordOwner(u *store.User) {
+	<input type="text" name="username" value={ u.Username } autocomplete="username" readonly hidden/>
+}
+
+templ Account(u *store.User, f AccountForm) {
+	<section class="narrow">
+		<div class="heading">
+			@userPhoto(u.ID, u.Username, u.AvatarVersion, "large")
+			<h1>{ u.Username }</h1>
+			<form method="post" action="/logout">
+				<button class="button quiet">Log out</button>
+			</form>
+		</div>
+		if u.Staff {
+			<p><a href="/messages">Read contact messages</a></p>
+		}
+		@photoCard("/account/avatar", u.AvatarVersion, f.Errors["avatar"])
+		<form class="card" method="post" action="/account">
+			<h2>Profile</h2>
+			@usernameField(f.Username, f.Errors["username"])
+			@zoneField(f.TimeZone, f.Errors["time_zone"])
+			<button class="button">Save profile</button>
+		</form>
+		<form class="card" method="post" action="/account/password">
+			<h2>Password</h2>
+			@passwordOwner(u)
+			@passwordField("current_password", "Current password", f.Errors["current_password"])
+			@newPasswordField("new_password", "New password", f.Errors["new_password"])
+			<button class="button">Change password</button>
+		</form>
+		<form class="card danger" method="post" action="/account/delete" data-turbo-confirm="Delete your account, players, and every shot? This can't be undone.">
+			<h2>Delete account</h2>
+			<p>This erases your account, your players, and every shot you've logged. It can't be undone.</p>
+			@passwordOwner(u)
+			@passwordField("delete_password", "Your password", f.Errors["delete_password"])
+			<button class="button danger">Delete my account</button>
+		</form>
+	</section>
+}
+
+templ PlayerForm(title string, p store.Player, errs Errors, followers []store.Follower) {
+	<section class="narrow">
+		if p.ID == 0 {
+			<h1>{ title }</h1>
+		} else {
+			<div class="heading">
+				@playerBadge(p)
+				<h1>{ title }</h1>
+			</div>
+		}
+		<form class="card" method="post" action={ templ.SafeURL(playerAction(p)) }>
+			@field("name", "Name", "Letters, numbers, hyphens, and underscores. Spaces become hyphens.", errs["name"], templ.Attributes{
+				"value": p.Name, "required": true, "maxlength": fmt.Sprint(NameMax), "autocomplete": "off", "autocapitalize": "words", "spellcheck": "false",
+			})
+			@field("teams", "Teams (optional)", "Put a comma between teams.", errs["teams"], templ.Attributes{
+				"value": strings.Join(p.Teams, ", "), "placeholder": "Team A, Team B", "autocomplete": "off", "autocapitalize": "words",
+			})
+			<p class="hint">People with an account can find this player's name and your username. They see nothing else unless you approve them.</p>
+			<button class="button">Save player</button>
+		</form>
+		if p.ID != 0 {
+			@followersCard(p, followers)
+			@photoCard(PlayerPath(p.ID)+"/avatar", p.AvatarVersion, errs["avatar"])
+			<form method="post" action={ templ.SafeURL(PlayerPath(p.ID) + "/delete") } data-turbo-confirm="Delete this player and all of their shots? This can't be undone.">
+				<button class="link danger">Delete player</button>
+			</form>
+		}
+	</section>
+}
+
+func playerAction(p store.Player) string {
+	if p.ID == 0 {
+		return "/players"
+	}
+	return PlayerPath(p.ID)
+}
+
+func shotAction(f ShotForm) string {
+	if f.ID == 0 {
+		return "/shots"
+	}
+	return fmt.Sprintf("/shots/%d", f.ID)
+}
+
+templ ShotEntry(f ShotForm) {
+	<section class="narrow">
+		<h1>
+			if f.ID == 0 {
+				Log entry
+			} else {
+				Edit entry
+			}
+		</h1>
+		<form class="card" method="post" action={ templ.SafeURL(shotAction(f)) } data-controller="shots">
+			<div class="field">
+				<label for="player_id">Player</label>
+				<select
+					id="player_id"
+					name="player_id"
+					required
+					if f.Errors["player_id"] != "" {
+						aria-invalid="true"
+						aria-describedby="player_id-note"
+					}
+				>
+					if len(f.Players) > 1 {
+						<option value="">Choose a player</option>
+					}
+					for _, p := range f.Players {
+						<option value={ fmt.Sprint(p.ID) } selected?={ fmt.Sprint(p.ID) == f.PlayerID }>{ p.Name }</option>
+					}
+				</select>
+				@fieldNote("player_id", "", f.Errors["player_id"])
+			</div>
+			<p class="hint">Fill in whatever you tracked and leave the rest blank.</p>
+			<fieldset class="group">
+				<legend>Shots</legend>
+				@countField("makes", "Made", f.Makes, f.Errors["makes"], []int{1, 5, 10})
+			</fieldset>
+			<fieldset class="group">
+				<legend>Conditioning</legend>
+				<div class="pair">
+					@field("pushups", "Push-ups", "", f.Errors["pushups"], smallCount(f.Pushups, "10000", "0"))
+					<fieldset class="field">
+						<legend>Wall sits</legend>
+						<div class="duration">
+							<label>
+								<input name="wall_sit_min" { smallCount(f.WallSitMin, "10000", "0")... }/>
+								min
+							</label>
+							<label>
+								<input name="wall_sit_sec" { smallCount(f.WallSitSec, "10000", "00")... }/>
+								sec
+							</label>
+						</div>
+						@fieldNote("wall_sit", "", f.Errors["wall_sit"])
+					</fieldset>
+				</div>
+			</fieldset>
+			<div class="field">
+				<label for="note">Note</label>
+				<textarea
+					id="note"
+					name="note"
+					rows="2"
+					maxlength={ fmt.Sprint(NoteMax) }
+					placeholder="How did it go?"
+					if f.Errors["note"] != "" {
+						aria-invalid="true"
+						aria-describedby="note-note"
+					}
+				>{ f.Note }</textarea>
+				@fieldNote("note", "Followers you approve can see this.", f.Errors["note"])
+			</div>
+			<div class="pair">
+				@field("date", "Date", "", f.Errors["date"], templ.Attributes{"type": "date", "value": f.Date, "required": true})
+				@field("time", "Time", "", "", templ.Attributes{"type": "time", "value": f.Time, "required": true})
+			</div>
+			<p class="hint">Times are in { zoneName(f.TimeZone) }. <a href="/account">Change</a></p>
+			<button class="button">Save</button>
+		</form>
+		if f.ID != 0 {
+			<form method="post" action={ templ.SafeURL(shotAction(f) + "/delete") } data-turbo-confirm="Delete this entry?">
+				<button class="link danger">Delete entry</button>
+			</form>
+		}
+	</section>
+}
+
+// smallCount is an optional number without quick-add buttons.
+func smallCount(value, most, placeholder string) templ.Attributes {
+	return templ.Attributes{
+		"type": "number", "inputmode": "numeric", "min": "0", "max": most, "step": "1", "value": value,
+		"autocomplete": "off", "placeholder": placeholder, "data-shots-target": "extra", "data-action": "shots#check",
+	}
+}
+
+// countField is a number input with buttons that add to it, for sweaty
+// thumbs.
+templ countField(name, label, value, problem string, steps []int) {
+	<div class="count">
+		@field(name, label, "", problem, templ.Attributes{
+			"type": "number", "inputmode": "numeric", "min": "0", "max": "10000", "step": "1", "value": value,
+			"autocomplete": "off", "placeholder": "Not logged",
+			"data-shots-target": name, "data-action": "shots#check",
+		})
+		<div class="steps">
+			for _, n := range steps {
+				<button type="button" data-action="shots#add" data-shots-by-param={ fmt.Sprint(n) } aria-label={ fmt.Sprintf("Add %d to %s", n, label) }>+{ fmt.Sprint(n) }</button>
+			}
+		</div>
+	</div>
+}
