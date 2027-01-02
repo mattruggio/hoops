@@ -110,7 +110,11 @@ templ tile(label, value string) {
 	<div>
 		<dt>{ label }</dt>
 		<dd>
-			<strong class={ templ.KV("long", len(value) > 8) }>{ value }</strong>
+			<strong
+				if len(value) > 8 {
+					class="long"
+				}
+			>{ value }</strong>
 			<small>
 				{ children... }
 			</small>

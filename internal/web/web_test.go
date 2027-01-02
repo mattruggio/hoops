@@ -430,6 +430,9 @@ func TestWorkoutTime(t *testing.T) {
 	contains(t, text(fan.get(player, 200)), "Workout time 3:35:39")
 	contains(t, text(fan.get("/find", 200)), "50 made · 3:35:39 workout")
 
+	log(200, other, "2025-06-01", "workout_hour", "100")
+	contains(t, b.get(fmt.Sprintf("/players/%d?range=all", other), 200), `<strong class="long">100:00:00</strong>`)
+
 	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT min(id) FROM shot_logs"))
 	form := b.get(entry+"/edit", 200)
 	for name, value := range map[string]string{"workout_hour": "1", "workout_min": "5", "workout_sec": "9"} {
