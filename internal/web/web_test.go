@@ -383,6 +383,71 @@ func TestExtras(t *testing.T) {
 	contains(t, log(422, "wall_sit_min", "1.5"), "whole minutes and seconds")
 }
 
+func TestWorkoutTime(t *testing.T) {
+	a := newApp(t)
+	a.srv.now = func() time.Time { return time.Date(2026, 1, 20, 12, 0, 0, 0, time.UTC) }
+	b, fan := a.signup("matt", "UTC"), a.signup("fan", "UTC")
+	id, other := b.addPlayer("Jayson"), b.addPlayer("Ada")
+	player := fmt.Sprintf("/players/%d", id)
+	log := func(status int, player int64, date string, fields ...string) string {
+		t.Helper()
+		return b.post("/shots", status, append([]string{"player_id", fmt.Sprint(player), "date", date, "time", "10:00"}, fields...)...)
+	}
+	last := func() string {
+		return value[string](a, "SELECT coalesce(workout_seconds::text, 'null') FROM shot_logs ORDER BY updated_at DESC, id DESC LIMIT 1")
+	}
+
+	contains(t, log(200, id, "2026-01-18", "workout_hour", "1", "workout_min", "5", "workout_sec", "9"), "Logged 1:05:09 workout for Jayson.")
+	if got := last(); got != "3909" {
+		t.Errorf("1:05:09 is stored as %s seconds, want 3909", got)
+	}
+	log(200, id, "2026-01-19", "makes", "40", "workout_min", "90")
+	log(200, id, "2026-01-19", "makes", "10", "workout_sec", "30")
+	log(200, other, "2026-01-19", "makes", "500")
+	if got := last(); got != "null" {
+		t.Errorf("time left blank is stored as %s, want null", got)
+	}
+	log(200, id, "2026-01-10", "workout_hour", "1")
+	contains(t, log(422, id, "2026-01-19", "workout_hour", "1.5"), "whole hours, minutes, and seconds")
+	contains(t, log(422, id, "2026-01-19", "workout_min", "-5"), "whole hours, minutes, and seconds")
+
+	// The last 7 days hold three of the entries, and the 7 before them one.
+	contains(t, text(b.get(player+"?range=7d", 200)), "Workout time 2:35:39 ▲ 1:35:39 vs prior")
+	contains(t, text(b.get("/shots", 200)), "Ada, Jayson · 3 entries 550 made 1:30:30 workout")
+	contains(t, text(b.get("/", 200)), "Jayson 50 made · 3:35:39 workout")
+	if page := b.get(fmt.Sprintf("/players/%d", other), 200); strings.Contains(page, "Workout time") {
+		t.Error("a player who never logged time has a total for it")
+	}
+	board := b.get("/players?board=time", 200)
+	if got := names(board); got != "[Jayson Ada]" {
+		t.Errorf("ranked by time: %s, want Jayson first", got)
+	}
+	contains(t, board, `<strong class="entry-score">3:35:39</strong>`)
+
+	fan.post(player+"/follow", 200)
+	fanID := value[int64](a, "SELECT id FROM users WHERE username = 'fan'")
+	b.post(fmt.Sprintf("%s/followers/%d/approve", player, fanID), 200)
+	contains(t, text(fan.get(player, 200)), "Workout time 3:35:39")
+	contains(t, text(fan.get("/find", 200)), "50 made · 3:35:39 workout")
+
+	entry := fmt.Sprintf("/shots/%d", value[int64](a, "SELECT min(id) FROM shot_logs"))
+	form := b.get(entry+"/edit", 200)
+	for name, value := range map[string]string{"workout_hour": "1", "workout_min": "5", "workout_sec": "9"} {
+		if !regexp.MustCompile(`<input name="` + name + `"[^>]* value="` + value + `"`).MatchString(form) {
+			t.Errorf("the edit form does not show %s as %s", name, value)
+		}
+	}
+	edit := []string{"player_id", fmt.Sprint(id), "date", "2026-01-18", "time", "10:00", "makes", "7"}
+	b.post(entry, 200, append(edit, "workout_min", "45")...)
+	if got := last(); got != "2700" {
+		t.Errorf("45 minutes is stored as %s seconds, want 2700", got)
+	}
+	b.post(entry, 200, edit...)
+	if got := last(); got != "null" {
+		t.Errorf("time cleared from an entry is stored as %s, want null", got)
+	}
+}
+
 func TestLoggingIsCelebrated(t *testing.T) {
 	a := newApp(t)
 	a.srv.now = func() time.Time { return time.Date(2026, 1, 6, 12, 0, 0, 0, time.UTC) }

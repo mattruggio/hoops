@@ -247,7 +247,7 @@ func (b Board) path(board store.LeaderBoard, r stats.Range) string {
 }
 
 func (b Board) total(l store.Leader) string {
-	if b.Board == store.WallSits {
+	if b.Board == store.WallSits || b.Board == store.WorkoutTime {
 		return duration(*l.Total)
 	}
 	return commas(*l.Total)
@@ -262,6 +262,7 @@ templ Players(b Board) {
 		@segment(b.path(store.Made, b.Range), "Made", b.Board == store.Made)
 		@segment(b.path(store.Pushups, b.Range), "Push-ups", b.Board == store.Pushups)
 		@segment(b.path(store.WallSits, b.Range), "Wall sits", b.Board == store.WallSits)
+		@segment(b.path(store.WorkoutTime, b.Range), "Time", b.Board == store.WorkoutTime)
 	</nav>
 	<nav class="segments" aria-label="Date range">
 		for _, r := range stats.Ranges {

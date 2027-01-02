@@ -112,24 +112,30 @@ func countOf(n *int) Count {
 
 // Totals adds up entries. The zero value means there were none.
 type Totals struct {
-	Active                  bool  // has any entries
-	Made, Pushups, WallSits Count // wall sits are in seconds
+	Active                bool // has any entries
+	Made, Pushups         Count
+	WallSits, WorkoutTime Count // in seconds
 }
 
 func (t Totals) plus(o Totals) Totals {
-	return Totals{t.Active || o.Active, t.Made.plus(o.Made), t.Pushups.plus(o.Pushups), t.WallSits.plus(o.WallSits)}
+	return Totals{t.Active || o.Active, t.Made.plus(o.Made), t.Pushups.plus(o.Pushups), t.WallSits.plus(o.WallSits), t.WorkoutTime.plus(o.WorkoutTime)}
 }
 
 // TotalsOf is one entry's numbers.
 func TotalsOf(l store.ShotLog) Totals {
-	return Totals{Active: true, Made: countOf(l.Makes), Pushups: countOf(l.Pushups), WallSits: countOf(l.WallSitSeconds)}
+	return Totals{
+		Active: true, Made: countOf(l.Makes), Pushups: countOf(l.Pushups),
+		WallSits: countOf(l.WallSitSeconds), WorkoutTime: countOf(l.WorkoutSeconds),
+	}
 }
 
 // FromStore turns totals added up by the database into a map by player.
 func FromStore(sums []store.PlayerTotals) map[int64]Totals {
 	totals := map[int64]Totals{}
 	for _, t := range sums {
-		totals[t.PlayerID] = TotalsOf(store.ShotLog{Makes: t.Makes, Pushups: t.Pushups, WallSitSeconds: t.WallSitSeconds})
+		totals[t.PlayerID] = TotalsOf(store.ShotLog{
+			Makes: t.Makes, Pushups: t.Pushups, WallSitSeconds: t.WallSitSeconds, WorkoutSeconds: t.WorkoutSeconds,
+		})
 	}
 	return totals
 }
@@ -154,12 +160,13 @@ type Series struct {
 }
 
 type Summary struct {
-	Range                   Range
-	Unit                    Unit
-	Made, Pushups, WallSits Series
-	ShotPaces               []ShotPace
-	ActiveDays              int
-	Streak                  int // days in a row with entries, through today or yesterday
+	Range                 Range
+	Unit                  Unit
+	Made, Pushups         Series
+	WallSits, WorkoutTime Series // in seconds
+	ShotPaces             []ShotPace
+	ActiveDays            int
+	Streak                int // days in a row with entries, through today or yesterday
 }
 
 // history is entries grouped by day and by chart unit.
@@ -207,6 +214,7 @@ func Summarize(shots []store.ShotLog, r Range, now time.Time) Summary {
 	sum.Made = h.series(func(t Totals) Count { return t.Made })
 	sum.Pushups = h.series(func(t Totals) Count { return t.Pushups })
 	sum.WallSits = h.series(func(t Totals) Count { return t.WallSits })
+	sum.WorkoutTime = h.series(func(t Totals) Count { return t.WorkoutTime })
 	sum.ShotPaces = h.shotPaces(first)
 	return sum
 }

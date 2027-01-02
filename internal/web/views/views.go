@@ -67,6 +67,7 @@ type ShotForm struct {
 	ID                                    int64 // 0 for a new entry
 	PlayerID, Date, Time, Makes           string
 	Pushups, WallSitMin, WallSitSec, Note string
+	WorkoutHour, WorkoutMin, WorkoutSec   string
 	TimeZone                              string
 	Players                               []store.Player
 	Errors                                Errors
@@ -164,6 +165,9 @@ func Counts(l store.ShotLog) string {
 	if n := l.WallSitSeconds; n != nil {
 		parts = append(parts, duration(*n)+" wall sit")
 	}
+	if n := l.WorkoutSeconds; n != nil {
+		parts = append(parts, duration(*n)+" workout")
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -179,6 +183,9 @@ func totalsText(t stats.Totals) string {
 	}
 	if t.WallSits.Logged {
 		parts = append(parts, duration(t.WallSits.N)+" wall sits")
+	}
+	if t.WorkoutTime.Logged {
+		parts = append(parts, duration(t.WorkoutTime.N)+" workout")
 	}
 	if len(parts) == 0 {
 		return "Nothing logged"

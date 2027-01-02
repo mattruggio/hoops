@@ -189,6 +189,26 @@ templ ShotEntry(f ShotForm) {
 					</fieldset>
 				</div>
 			</fieldset>
+			<fieldset class="group">
+				<legend>Workout time</legend>
+				<div class="field">
+					<div class="duration">
+						<label>
+							<input name="workout_hour" { smallCount(f.WorkoutHour, "10000", "0")... }/>
+							hr
+						</label>
+						<label>
+							<input name="workout_min" { smallCount(f.WorkoutMin, "10000", "00")... }/>
+							min
+						</label>
+						<label>
+							<input name="workout_sec" { smallCount(f.WorkoutSec, "10000", "00")... }/>
+							sec
+						</label>
+					</div>
+					@fieldNote("workout", "", f.Errors["workout"])
+				</div>
+			</fieldset>
 			<div class="field">
 				<label for="note">Note</label>
 				<textarea

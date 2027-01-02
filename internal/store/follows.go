@@ -134,15 +134,17 @@ type Leader struct {
 type LeaderBoard string
 
 const (
-	Made     LeaderBoard = "made"
-	Pushups  LeaderBoard = "pushups"
-	WallSits LeaderBoard = "wallsits"
+	Made        LeaderBoard = "made"
+	Pushups     LeaderBoard = "pushups"
+	WallSits    LeaderBoard = "wallsits"
+	WorkoutTime LeaderBoard = "time"
 )
 
 var leaderColumns = map[LeaderBoard]string{
-	Made:     "l.makes",
-	Pushups:  "l.pushups",
-	WallSits: "l.dribble_seconds",
+	Made:        "l.makes",
+	Pushups:     "l.pushups",
+	WallSits:    "l.dribble_seconds",
+	WorkoutTime: "l.workout_seconds",
 }
 
 // Valid reports whether there is such a ranking.
@@ -165,8 +167,8 @@ func (s *Store) Leaders(ctx context.Context, userID int64, board LeaderBoard, si
 // PlayerTotals adds up one player's entries. A number is nil if none of them
 // logged it.
 type PlayerTotals struct {
-	PlayerID                       int64
-	Makes, Pushups, WallSitSeconds *int
+	PlayerID                                       int64
+	Makes, Pushups, WallSitSeconds, WorkoutSeconds *int
 }
 
 // VisibleTotals adds up entries since a moment for each player the user owns
@@ -174,7 +176,7 @@ type PlayerTotals struct {
 func (s *Store) VisibleTotals(ctx context.Context, userID int64, since time.Time) ([]PlayerTotals, error) {
 	return many[PlayerTotals](ctx, s, `
 		SELECT p.id AS player_id, sum(l.makes) AS makes, sum(l.pushups) AS pushups,
-			sum(l.dribble_seconds) AS wall_sit_seconds
+			sum(l.dribble_seconds) AS wall_sit_seconds, sum(l.workout_seconds) AS workout_seconds
 		FROM shot_logs l JOIN players p ON p.id = l.player_id
 		WHERE l.taken_at >= $2 AND `+visible+`
 		GROUP BY p.id`, userID, since)

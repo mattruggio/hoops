@@ -100,6 +100,15 @@ func (s *Server) editShot(w http.ResponseWriter, r *http.Request, u *store.User)
 		}
 		f.WallSitSec = strconv.Itoa(*l.WallSitSeconds % 60)
 	}
+	if n := l.WorkoutSeconds; n != nil {
+		if *n >= 3600 {
+			f.WorkoutHour = strconv.Itoa(*n / 3600)
+		}
+		if *n >= 60 {
+			f.WorkoutMin = strconv.Itoa(*n / 60 % 60)
+		}
+		f.WorkoutSec = strconv.Itoa(*n % 60)
+	}
 	s.shotPage(w, r, http.StatusOK, u, f)
 }
 
@@ -151,10 +160,13 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 		Makes:    strings.TrimSpace(r.PostFormValue("makes")),
 		Pushups:  strings.TrimSpace(r.PostFormValue("pushups")),
 		// Browsers send line breaks as two characters but count them as one.
-		Note:       strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("note"), "\r\n", "\n")),
-		WallSitMin: strings.TrimSpace(r.PostFormValue("wall_sit_min")),
-		WallSitSec: strings.TrimSpace(r.PostFormValue("wall_sit_sec")),
-		Errors:     views.Errors{},
+		Note:        strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("note"), "\r\n", "\n")),
+		WallSitMin:  strings.TrimSpace(r.PostFormValue("wall_sit_min")),
+		WallSitSec:  strings.TrimSpace(r.PostFormValue("wall_sit_sec")),
+		WorkoutHour: strings.TrimSpace(r.PostFormValue("workout_hour")),
+		WorkoutMin:  strings.TrimSpace(r.PostFormValue("workout_min")),
+		WorkoutSec:  strings.TrimSpace(r.PostFormValue("workout_sec")),
+		Errors:      views.Errors{},
 	}
 	var l store.ShotLog
 	if existing != nil {
@@ -182,10 +194,13 @@ func (s *Server) saveShot(w http.ResponseWriter, r *http.Request, u *store.User,
 	if l.WallSitSeconds, ok = parseDuration(f.WallSitMin, f.WallSitSec); !ok {
 		f.Errors["wall_sit"] = "Use whole minutes and seconds, or leave them blank."
 	}
+	if l.WorkoutSeconds, ok = parseDuration(f.WorkoutHour, f.WorkoutMin, f.WorkoutSec); !ok {
+		f.Errors["workout"] = "Use whole hours, minutes, and seconds, or leave them blank."
+	}
 	if l.Note = f.Note; utf8.RuneCountInString(l.Note) > views.NoteMax || !validText(l.Note) {
 		f.Errors["note"] = "Use at most 500 characters."
 	}
-	if f.Makes+f.Pushups+f.WallSitMin+f.WallSitSec == "" {
+	if f.Makes+f.Pushups+f.WallSitMin+f.WallSitSec+f.WorkoutHour+f.WorkoutMin+f.WorkoutSec == "" {
 		f.Errors["makes"] = "Enter at least one number."
 	}
 	if len(f.Errors) > 0 {
@@ -234,25 +249,25 @@ func parseCount(s string) (n *int, ok bool) {
 	return &v, true
 }
 
-// parseDuration reads optional minutes and seconds as seconds. Either may be
-// blank, and seconds may go past 59, so 90 seconds is fine too.
-func parseDuration(minutes, seconds string) (total *int, ok bool) {
-	m, okMinutes := parseCount(minutes)
-	s, okSeconds := parseCount(seconds)
-	if !okMinutes || !okSeconds {
-		return nil, false
+// parseDuration reads optional numbers, such as hours, minutes, and seconds,
+// as seconds. The last is seconds and each one before it is worth 60 times
+// more. Any may be blank or go past 59, so 90 minutes is fine too.
+func parseDuration(parts ...string) (total *int, ok bool) {
+	sum, logged := 0, false
+	for _, part := range parts {
+		n, ok := parseCount(part)
+		if !ok {
+			return nil, false
+		}
+		sum *= 60
+		if n != nil {
+			sum, logged = sum+*n, true
+		}
 	}
-	if m == nil && s == nil {
+	if !logged {
 		return nil, true
 	}
-	n := 0
-	if m != nil {
-		n = *m * 60
-	}
-	if s != nil {
-		n += *s
-	}
-	return &n, true
+	return &sum, true
 }
 
 func countText(n *int) string {

@@ -86,6 +86,13 @@ templ tiles(s stats.Summary) {
 				}
 			}
 		}
+		if s.WorkoutTime.Logged {
+			@tile("Workout time", duration(s.WorkoutTime.N)) {
+				if s.WorkoutTime.Previous.Logged {
+					@changeNote(durationChange(s.WorkoutTime.N, s.WorkoutTime.Previous.N))
+				}
+			}
+		}
 		@tile("Streak", plural(s.Streak, "day")) {
 			if s.Streak == 0 {
 				Log today to start one
@@ -103,7 +110,7 @@ templ tile(label, value string) {
 	<div>
 		<dt>{ label }</dt>
 		<dd>
-			<strong>{ value }</strong>
+			<strong class={ templ.KV("long", len(value) > 8) }>{ value }</strong>
 			<small>
 				{ children... }
 			</small>
