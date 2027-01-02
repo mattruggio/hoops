@@ -413,6 +413,8 @@ func TestWorkoutTime(t *testing.T) {
 
 	// The last 7 days hold three of the entries, and the 7 before them one.
 	contains(t, text(b.get(player+"?range=7d", 200)), "Workout time 2:35:39 ▲ 1:35:39 vs prior")
+	contains(t, text(b.get("/?range=7d", 200)), "Workout time 2:35:39 from 3 of 4 entries ▲ 1:35:39 vs prior")
+	contains(t, text(b.get("/", 200)), "Workout time 3:35:39 from 4 of 5 entries Streak")
 	contains(t, text(b.get("/shots", 200)), "Ada, Jayson · 3 entries 550 made 1:30:30 workout")
 	contains(t, text(b.get("/", 200)), "Jayson 50 made · 3:35:39 workout")
 	if page := b.get(fmt.Sprintf("/players/%d", other), 200); strings.Contains(page, "Workout time") {

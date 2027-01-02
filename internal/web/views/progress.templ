@@ -88,6 +88,11 @@ templ tiles(s stats.Summary) {
 		}
 		if s.WorkoutTime.Logged {
 			@tile("Workout time", duration(s.WorkoutTime.N)) {
+				if s.Timed < s.Entries {
+					// Every workout takes time, so a blank means the total is short.
+					{ fmt.Sprintf("from %s of %s entries", commas(s.Timed), commas(s.Entries)) }
+					<br/>
+				}
 				if s.WorkoutTime.Previous.Logged {
 					@changeNote(durationChange(s.WorkoutTime.N, s.WorkoutTime.Previous.N))
 				}

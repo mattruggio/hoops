@@ -165,6 +165,7 @@ type Summary struct {
 	Made, Pushups         Series
 	WallSits, WorkoutTime Series // in seconds
 	ShotPaces             []ShotPace
+	Entries, Timed        int // entries in the range, and how many logged a workout time
 	ActiveDays            int
 	Streak                int // days in a row with entries, through today or yesterday
 }
@@ -209,6 +210,14 @@ func Summarize(shots []store.ShotLog, r Range, now time.Time) Summary {
 		h.units[u] = h.units[u].plus(t)
 		if h.inRange(d) {
 			sum.ActiveDays++
+		}
+	}
+	for _, l := range shots {
+		if h.inRange(calendarDay(l.TakenAt.In(now.Location()))) {
+			sum.Entries++
+			if l.WorkoutSeconds != nil {
+				sum.Timed++
+			}
 		}
 	}
 	sum.Made = h.series(func(t Totals) Count { return t.Made })
